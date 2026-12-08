@@ -271,4 +271,46 @@ void main() {
     expect(first.map((asset) => asset.id), ['image-0', 'image-1']);
     expect(second.map((asset) => asset.id), ['image-2', 'image-3']);
   });
+
+  test('MediaKindFilter.all merges photo and video counts and mixed pages',
+      () async {
+    final path = AssetPathEntity(id: 'mixed', name: 'Mixed');
+    final library = _FakeVisibleLibrary(
+      capabilities: const VisibleLibraryCapabilities(
+        filtersAssetTypesInDart: true,
+        includesAllCollection: true,
+        showsLimitedAccessNotice: true,
+      ),
+      paths: [path],
+      assetsByPath: {
+        'mixed': [
+          _asset('image-0', AssetType.image),
+          _asset('video-0', AssetType.video),
+          _asset('audio-0', AssetType.audio),
+          _asset('image-1', AssetType.image),
+          _asset('video-1', AssetType.video),
+        ],
+      },
+    );
+    final gallery = GalleryService(library: library);
+    addTearDown(gallery.dispose);
+
+    final folders = await gallery.listFolders(MediaKindFilter.all);
+    final first = await gallery.listAssets(
+      pathId: path.id,
+      filter: MediaKindFilter.all,
+      page: 0,
+      size: 2,
+    );
+    final second = await gallery.listAssets(
+      pathId: path.id,
+      filter: MediaKindFilter.all,
+      page: 1,
+      size: 2,
+    );
+
+    expect(folders.single.count, 4);
+    expect(first.map((asset) => asset.id), ['image-0', 'video-0']);
+    expect(second.map((asset) => asset.id), ['image-1', 'video-1']);
+  });
 }

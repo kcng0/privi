@@ -22,7 +22,7 @@ class AppSettings {
     this.shuffleDefault = false,
     this.recycleRetentionDays = 7,
     this.flagSecure = true,
-    this.mediaKindFilter = MediaKindFilter.image,
+    this.mediaKindFilter = MediaKindFilter.all,
     this.localeCode = '',
   });
 
@@ -41,7 +41,7 @@ class AppSettings {
   final int recycleRetentionDays;
   final bool flagSecure;
 
-  /// Shared Visible + Invisible photo XOR video mode (persisted).
+  /// Shared Visible + Invisible media kind mode (persisted).
   final MediaKindFilter mediaKindFilter;
 
   /// UI language override. Empty = follow device. Values: en, zh_CN, zh_HK.
@@ -104,7 +104,7 @@ class SettingsController extends Notifier<AppSettings> {
   static const _kShuffle = 'shuffle_default';
   static const _kRecycle = 'recycle_retention_days';
   static const _kFlagSecure = 'flag_secure';
-  static const _kMediaKind = 'media_kind_filter'; // image | video
+  static const _kMediaKind = 'media_kind_filter'; // all | image | video
   static const _kLocale = 'locale_code'; // '' | en | zh_CN | zh_HK
 
   late final SharedPreferences _prefs;
@@ -112,9 +112,7 @@ class SettingsController extends Notifier<AppSettings> {
   @override
   AppSettings build() {
     final p = _prefs = ref.watch(sharedPreferencesProvider);
-    final kindRaw = p.getString(_kMediaKind);
-    final kind =
-        kindRaw == 'video' ? MediaKindFilter.video : MediaKindFilter.image;
+    final kind = MediaKindFilter.fromStorage(p.getString(_kMediaKind));
     return AppSettings(
       gridColumns: p.getInt(_kGrid) ?? 3,
       albumColumns: p.getInt(_kAlbum) ?? 3,
@@ -233,10 +231,7 @@ class SettingsController extends Notifier<AppSettings> {
 
   Future<void> setMediaKindFilter(MediaKindFilter kind) async {
     state = state.copyWith(mediaKindFilter: kind);
-    await _prefs.setString(
-      _kMediaKind,
-      kind == MediaKindFilter.video ? 'video' : 'image',
-    );
+    await _prefs.setString(_kMediaKind, kind.storageValue);
   }
 
   /// Empty [code] follows the device language.

@@ -83,10 +83,10 @@ class _MediaGridScreenState extends ConsumerState<MediaGridScreen> {
     required MediaKindFilter kind,
     required MediaViewPreferences preferences,
   }) {
-    // Shared Visible/Invisible photo XOR video preference.
-    final kindFiltered = items.where((m) {
-      return kind == MediaKindFilter.video ? m.isVideo : !m.isVideo;
-    }).toList(growable: false);
+    // Shared Visible/Invisible media kind preference.
+    final kindFiltered = items
+        .where((m) => kind.matches(isVideo: m.isVideo))
+        .toList(growable: false);
 
     if (_isRecycle) {
       return MediaQueryUtils.apply(

@@ -31,12 +31,13 @@ import '../import/import_result_message.dart';
 import 'folder_cover_cache.dart';
 import 'gallery_preview_screen.dart';
 
-/// Kind-filtered snapshot of the already-loaded Visible folder page(s).
+/// Filtered snapshot of the already-loaded Visible folder page(s).
 /// Preview swipe and in-app auto-advance use this list, not the whole album.
 List<GalleryAsset> visibleFolderPreviewItems(
   Iterable<GalleryAsset> items, {
-  required bool isVideo,
+  bool? isVideo,
 }) {
+  if (isVideo == null) return List.unmodifiable(items);
   return List.unmodifiable(items.where((item) => item.isVideo == isVideo));
 }
 
@@ -215,9 +216,10 @@ class _VisibleMediaGridState extends ConsumerState<VisibleMediaGrid> {
     }
 
     if (!mounted) return;
+    final filter = ref.read(mediaKindFilterProvider);
     final previewItems = visibleFolderPreviewItems(
       _visibleItems,
-      isVideo: a.isVideo,
+      isVideo: filter.isVideoFilter,
     );
     final previewIndex = previewItems.indexWhere((item) => item.id == a.id);
     await Navigator.of(context).push(
@@ -814,9 +816,13 @@ class _VisibleMediaGridState extends ConsumerState<VisibleMediaGrid> {
               : _items.isEmpty
                   ? Center(
                       child: Text(
-                        filter == MediaKindFilter.video
-                            ? context.l10n.noVideosInFolder
-                            : context.l10n.noPhotosInFolder,
+                        switch (filter) {
+                          MediaKindFilter.all => context.l10n.noMediaInFolder,
+                          MediaKindFilter.image =>
+                            context.l10n.noPhotosInFolder,
+                          MediaKindFilter.video =>
+                            context.l10n.noVideosInFolder,
+                        },
                         style: const TextStyle(color: Colors.white70),
                       ),
                     )

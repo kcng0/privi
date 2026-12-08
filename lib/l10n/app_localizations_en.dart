@@ -92,16 +92,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get multiSelectItems => 'Multi-select items';
 
   @override
+  String get photosAndVideos => 'Photos & videos';
+
+  @override
   String get photosOnly => 'Photos only';
 
   @override
   String get videosOnly => 'Videos only';
 
   @override
+  String get photosAndVideosTapPhotos => 'Photos & videos · tap for photos';
+
+  @override
   String get photosOnlyTapVideos => 'Photos only · tap for videos';
 
   @override
   String get videosOnlyTapPhotos => 'Videos only · tap for photos';
+
+  @override
+  String get videosOnlyTapAll => 'Videos only · tap for all media';
 
   @override
   String get newAlbum => 'New album';
@@ -245,6 +254,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'This action is unavailable on this platform';
 
   @override
+  String get noMediaFolders => 'No media folders found';
+
+  @override
   String get noPhotoFolders => 'No photo folders found';
 
   @override
@@ -331,6 +343,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noMatches => 'No matches';
+
+  @override
+  String get noMediaInFolder => 'No media in this folder';
 
   @override
   String get noPhotosInFolder => 'No photos in this folder';

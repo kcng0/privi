@@ -25,13 +25,13 @@ final galleryServiceProvider = Provider<GalleryService>((ref) {
   return service;
 });
 
-/// Photo **or** Video mode only (no combined).
+/// All media, photos-only, or videos-only mode.
 final mediaKindFilterProvider =
     NotifierProvider<MediaKindFilterController, MediaKindFilter>(
   MediaKindFilterController.new,
 );
 
-/// Shared photo XOR video mode for **Visible and Invisible**.
+/// Shared media kind mode for **Visible and Invisible**.
 /// Backed by [settingsControllerProvider] so the last choice survives restarts.
 class MediaKindFilterController extends Notifier<MediaKindFilter> {
   @override
@@ -53,13 +53,9 @@ class MediaKindFilterController extends Notifier<MediaKindFilter> {
     ref.read(settingsControllerProvider.notifier).setMediaKindFilter(f);
   }
 
-  /// Toggle between photos-only and videos-only (persisted).
+  /// Cycle between all media, photos-only, and videos-only (persisted).
   void toggle() {
-    set(
-      state == MediaKindFilter.image
-          ? MediaKindFilter.video
-          : MediaKindFilter.image,
-    );
+    set(state.next);
   }
 }
 

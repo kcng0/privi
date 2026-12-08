@@ -92,16 +92,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get multiSelectItems => '多选项目';
 
   @override
+  String get photosAndVideos => '照片和视频';
+
+  @override
   String get photosOnly => '仅照片';
 
   @override
   String get videosOnly => '仅视频';
 
   @override
+  String get photosAndVideosTapPhotos => '照片和视频 · 点按切换仅照片';
+
+  @override
   String get photosOnlyTapVideos => '仅照片 · 点按切换视频';
 
   @override
   String get videosOnlyTapPhotos => '仅视频 · 点按切换照片';
+
+  @override
+  String get videosOnlyTapAll => '仅视频 · 点按切换全部';
 
   @override
   String get newAlbum => '新建相册';
@@ -239,6 +248,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get operationUnavailableOnPlatform => '当前平台不支持此操作';
 
   @override
+  String get noMediaFolders => '未找到媒体文件夹';
+
+  @override
   String get noPhotoFolders => '未找到照片文件夹';
 
   @override
@@ -324,6 +336,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get noMatches => '无匹配结果';
+
+  @override
+  String get noMediaInFolder => '此文件夹中没有媒体';
 
   @override
   String get noPhotosInFolder => '此文件夹中没有照片';
@@ -1412,16 +1427,25 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
   String get multiSelectItems => '多选项目';
 
   @override
+  String get photosAndVideos => '照片和视频';
+
+  @override
   String get photosOnly => '仅照片';
 
   @override
   String get videosOnly => '仅视频';
 
   @override
+  String get photosAndVideosTapPhotos => '照片和视频 · 点按切换仅照片';
+
+  @override
   String get photosOnlyTapVideos => '仅照片 · 点按切换视频';
 
   @override
   String get videosOnlyTapPhotos => '仅视频 · 点按切换照片';
+
+  @override
+  String get videosOnlyTapAll => '仅视频 · 点按切换全部';
 
   @override
   String get newAlbum => '新建相册';
@@ -1559,6 +1583,9 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
   String get operationUnavailableOnPlatform => '当前平台不支持此操作';
 
   @override
+  String get noMediaFolders => '未找到媒体文件夹';
+
+  @override
   String get noPhotoFolders => '未找到照片文件夹';
 
   @override
@@ -1644,6 +1671,9 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
 
   @override
   String get noMatches => '无匹配结果';
+
+  @override
+  String get noMediaInFolder => '此文件夹中没有媒体';
 
   @override
   String get noPhotosInFolder => '此文件夹中没有照片';
@@ -2732,16 +2762,25 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get multiSelectItems => '多選項目';
 
   @override
+  String get photosAndVideos => '相片與影片';
+
+  @override
   String get photosOnly => '只限相片';
 
   @override
   String get videosOnly => '只限影片';
 
   @override
+  String get photosAndVideosTapPhotos => '相片與影片 · 點按只限相片';
+
+  @override
   String get photosOnlyTapVideos => '只限相片 · 點按切換影片';
 
   @override
   String get videosOnlyTapPhotos => '只限影片 · 點按切換相片';
+
+  @override
+  String get videosOnlyTapAll => '只限影片 · 點按切換全部';
 
   @override
   String get newAlbum => '新增相簿';
@@ -2879,6 +2918,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get operationUnavailableOnPlatform => '目前平台不支援此操作';
 
   @override
+  String get noMediaFolders => '找不到媒體資料夾';
+
+  @override
   String get noPhotoFolders => '找不到相片資料夾';
 
   @override
@@ -2964,6 +3006,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get noMatches => '沒有相符結果';
+
+  @override
+  String get noMediaInFolder => '此資料夾沒有媒體';
 
   @override
   String get noPhotosInFolder => '此資料夾沒有相片';

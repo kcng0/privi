@@ -352,9 +352,11 @@ class _HomeShellState extends ConsumerState<HomeShell>
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          f == MediaKindFilter.image
-              ? context.l10n.photosOnly
-              : context.l10n.videosOnly,
+          switch (f) {
+            MediaKindFilter.all => context.l10n.photosAndVideos,
+            MediaKindFilter.image => context.l10n.photosOnly,
+            MediaKindFilter.video => context.l10n.videosOnly,
+          },
         ),
         duration: const Duration(milliseconds: 800),
       ),
@@ -382,9 +384,11 @@ class _HomeShellState extends ConsumerState<HomeShell>
   }
 
   IconData _filterIcon(MediaKindFilter f) {
-    return f == MediaKindFilter.image
-        ? Icons.image_outlined
-        : Icons.videocam_outlined;
+    return switch (f) {
+      MediaKindFilter.all => Icons.perm_media_outlined,
+      MediaKindFilter.image => Icons.image_outlined,
+      MediaKindFilter.video => Icons.videocam_outlined,
+    };
   }
 
   @override
@@ -476,11 +480,16 @@ class _HomeShellState extends ConsumerState<HomeShell>
                         color: Colors.white70,
                         onPressed: _toggleHomeView,
                       ),
-                      // Photo XOR video mode — same control on Visible & Invisible.
+                      // All / photos-only / videos-only mode — same control on Visible & Invisible.
                       IconButton(
-                        tooltip: filter == MediaKindFilter.image
-                            ? context.l10n.photosOnlyTapVideos
-                            : context.l10n.videosOnlyTapPhotos,
+                        tooltip: switch (filter) {
+                          MediaKindFilter.all =>
+                            context.l10n.photosAndVideosTapPhotos,
+                          MediaKindFilter.image =>
+                            context.l10n.photosOnlyTapVideos,
+                          MediaKindFilter.video =>
+                            context.l10n.videosOnlyTapAll,
+                        },
                         icon: Icon(_filterIcon(filter), size: 22),
                         color: Colors.white70,
                         onPressed: _toggleMediaFilter,
@@ -1095,7 +1104,7 @@ class _InvisibleTab extends ConsumerWidget {
     final items =
         await ref.read(albumRepositoryProvider).listMediaForAlbum(album.id);
     return items
-        .where((m) => kind == MediaKindFilter.video ? m.isVideo : !m.isVideo)
+        .where((m) => kind.matches(isVideo: m.isVideo))
         .toList(growable: false);
   }
 

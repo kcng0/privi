@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
 import '../../data/services/import_service.dart';
-import '../../domain/enums.dart';
 import '../../domain/models/media_item.dart';
 import '../gallery/gallery_controller.dart';
 import '../providers.dart';
@@ -253,10 +252,7 @@ class ImportController extends Notifier<ImportUiState> {
     final items =
         await ref.read(albumRepositoryProvider).listMediaForAlbum(albumId);
     final filtered = items
-        .where(
-          (item) =>
-              kind == MediaKindFilter.video ? item.isVideo : !item.isVideo,
-        )
+        .where((item) => kind.matches(isVideo: item.isVideo))
         .toList(growable: false);
     if (filtered.isEmpty) {
       const empty = ImportProgress(

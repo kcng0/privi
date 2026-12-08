@@ -48,6 +48,7 @@ final class AndroidVisibleLibraryAdapter implements VisibleLibrary {
   Future<List<AssetPathEntity>> paths(MediaKindFilter filter) {
     return PhotoManager.getAssetPathList(
       type: switch (filter) {
+        MediaKindFilter.all => RequestType.common,
         MediaKindFilter.image => RequestType.image,
         MediaKindFilter.video => RequestType.video,
       },
