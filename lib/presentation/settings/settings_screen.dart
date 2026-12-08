@@ -796,6 +796,31 @@ class SettingsScreen extends ConsumerWidget {
     WidgetRef ref,
     VaultBackupOperation operation,
   ) async {
+    final vaultAccess = ref.read(vaultAccessProvider);
+    final vaultReady = await vaultAccess.isReady();
+    if (!vaultReady && vaultAccess.requiresUserGrant) {
+      if (!context.mounted) return;
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(context.l10n.permissionNeeded),
+          content: Text(context.l10n.backupPermissionNeededBody),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(context.l10n.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(context.l10n.openSettings),
+            ),
+          ],
+        ),
+      );
+      if (go == true) await vaultAccess.openSettings();
+      return;
+    }
+    if (!context.mounted) return;
     final controller = ref.read(vaultBackupControllerProvider.notifier);
     final restoring = operation == VaultBackupOperation.restore;
     final pickerTitle = restoring

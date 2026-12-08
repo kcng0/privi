@@ -867,6 +867,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backupRestoreFailedGeneric => '恢复失败，请检查备份后重试。';
 
   @override
+  String get backupPermissionNeededBody =>
+      'Privi 需要所有文件访问权限才能导出或恢复备份文件夹。请在设置中允许后重试。';
+
+  @override
   String get scanOrphans => '扫描孤立隐藏文件';
 
   @override
@@ -2187,6 +2191,10 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
   String get backupRestoreFailedGeneric => '恢复失败，请检查备份后重试。';
 
   @override
+  String get backupPermissionNeededBody =>
+      'Privi 需要所有文件访问权限才能导出或恢复备份文件夹。请在设置中允许后重试。';
+
+  @override
   String get scanOrphans => '扫描孤立隐藏文件';
 
   @override
@@ -3505,6 +3513,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get backupRestoreFailedGeneric => '還原失敗，請檢查備份後重試。';
+
+  @override
+  String get backupPermissionNeededBody =>
+      'Privi 需要所有檔案存取權限才能匯出或還原備份資料夾。請在設定中允許後再試。';
 
   @override
   String get scanOrphans => '掃描孤立隱藏檔案';

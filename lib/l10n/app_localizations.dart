@@ -1642,6 +1642,12 @@ abstract class AppLocalizations {
   /// **'Restore failed. Check the backup and try again.'**
   String get backupRestoreFailedGeneric;
 
+  /// No description provided for @backupPermissionNeededBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Privi needs all-files access to export or restore backups. Open Settings to allow it, then try again.'**
+  String get backupPermissionNeededBody;
+
   /// No description provided for @scanOrphans.
   ///
   /// In en, this message translates to:

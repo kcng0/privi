@@ -135,6 +135,60 @@ void registerVaultBackupRestoreTests(VaultBackupTestHarness h) {
       );
     });
 
+    test(
+      'unreadable manifest is reported as payloadUnreadable',
+      () async {
+        final backup = await h.exportFixture(
+          directoryName: 'unreadable-manifest',
+        );
+        final manifest = File(
+          p.join(backup, VaultBackupService.manifestName),
+        );
+        final chmod = Process.runSync('chmod', ['000', manifest.path]);
+        expect(chmod.exitCode, 0);
+        addTearDown(() => Process.runSync('chmod', ['600', manifest.path]));
+        final database = h.newDatabase();
+
+        await expectLater(
+          h.service(database).importFromDirectory(backup),
+          throwsA(
+            isA<VaultBackupException>()
+                .having(
+                  (error) => error.code,
+                  'code',
+                  VaultBackupErrorCode.payloadUnreadable,
+                )
+                .having(
+                  (error) => error.stage,
+                  'stage',
+                  VaultBackupStage.checkingBackup,
+                )
+                .having(
+                  (error) => error.fileName,
+                  'fileName',
+                  VaultBackupService.manifestName,
+                ),
+          ),
+        );
+      },
+      skip: Platform.isWindows ? 'Permission test requires POSIX.' : false,
+    );
+
+    test('invalid UTF-8 manifest is reported as malformed', () async {
+      final backup = await Directory(
+        p.join(h.temp.path, 'invalid-utf8-manifest'),
+      ).create();
+      await File(
+        p.join(backup.path, VaultBackupService.manifestName),
+      ).writeAsBytes(const [0xff, 0xfe, 0xfd]);
+      final database = h.newDatabase();
+
+      await expectLater(
+        h.service(database).importFromDirectory(backup.path),
+        throwsA(backupError(VaultBackupErrorCode.malformedManifest)),
+      );
+    });
+
     test('invalid v5 dates are rejected at the manifest boundary', () async {
       final backup = await h.exportFixture(directoryName: 'invalid-date');
       final manifest = await h.readManifest(backup);

@@ -264,6 +264,7 @@
   "backupRestoreWriteFailed": "无法恢复备份，请检查存储权限和剩余空间。",
   "backupExportFailedGeneric": "导出失败，请检查源文件后重试。",
   "backupRestoreFailedGeneric": "恢复失败，请检查备份后重试。",
+  "backupPermissionNeededBody": "Privi 需要所有文件访问权限才能导出或恢复备份文件夹。请在设置中允许后重试。",
   "scanOrphans": "扫描孤立隐藏文件",
   "scanningOrphans": "正在扫描孤立隐藏文件…",
   "recoverVault": "重装后恢复保险库",
