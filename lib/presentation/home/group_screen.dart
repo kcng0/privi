@@ -406,6 +406,7 @@ class _GroupContent extends ConsumerWidget {
           items: List.of(items),
           shuffle: true,
           title: view.album.name,
+          albumId: view.album.id,
         ),
       ),
     );

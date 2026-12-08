@@ -72,6 +72,12 @@ class PlayerController extends Notifier<PlayerUiState> {
     }
   }
 
+  void pause() {
+    if (!state.playing) return;
+    _slideTimer?.cancel();
+    state = state.copyWith(playing: false);
+  }
+
   void toggleShuffle() {
     final pl = state.playlist;
     if (pl == null) return;

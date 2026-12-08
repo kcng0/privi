@@ -789,8 +789,6 @@ class _ReadmePlayerChrome extends StatelessWidget {
                 onShuffleChanged: (_) {},
                 rating: 2,
                 onRatingChanged: (_) {},
-                defaultOrientation: 'auto',
-                onDefaultOrientationChanged: (_) {},
                 onOpenExternal: _noop,
               ),
               showTransport: false,

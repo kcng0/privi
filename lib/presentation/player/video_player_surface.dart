@@ -225,12 +225,14 @@ class VideoViewport extends StatefulWidget {
     required this.controller,
     required this.fitMode,
     this.displaySize,
+    this.quarterTurns = 0,
   });
   final VideoPlayerController controller;
   final VideoFitMode fitMode;
 
   /// Advanced backend dimensions have already applied rotation exactly once.
   final Size? displaySize;
+  final int quarterTurns;
   @override
   State<VideoViewport> createState() => _VideoViewportState();
 }
@@ -280,10 +282,15 @@ class _VideoViewportState extends State<VideoViewport> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, constraints) {
+          final turns = ((widget.quarterTurns % 4) + 4) % 4;
+          final baseDisplay = widget.displaySize ??
+              displaySizeForVideo(_size, rotationCorrection: _rotation);
+          final effectiveDisplay = turns.isOdd && !baseDisplay.isEmpty
+              ? Size(baseDisplay.height, baseDisplay.width)
+              : baseDisplay;
           final size = videoViewportSize(
             viewport: constraints.biggest,
-            displaySize: widget.displaySize ??
-                displaySizeForVideo(_size, rotationCorrection: _rotation),
+            displaySize: effectiveDisplay,
             mode: widget.fitMode,
             devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
           );
@@ -299,7 +306,11 @@ class _VideoViewportState extends State<VideoViewport> {
                   key: const Key('video-display-rect'),
                   width: size.width,
                   height: size.height,
-                  child: _video,
+                  child: RotatedBox(
+                    key: const Key('video-rotated-box'),
+                    quarterTurns: turns,
+                    child: _video,
+                  ),
                 ),
               ),
             ),

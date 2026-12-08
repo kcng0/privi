@@ -11,6 +11,7 @@ import '../../application/player/picture_in_picture_controller.dart';
 import '../../application/player/player_controller.dart';
 import '../../application/settings/settings_controller.dart';
 import '../../core/l10n.dart';
+import '../../domain/models/album.dart';
 import '../../domain/models/media_item.dart';
 import '../common/keep_vault_unlocked.dart';
 import 'video_playback_speed.dart';
@@ -31,6 +32,7 @@ class PlayerScreen extends ConsumerStatefulWidget {
     this.shuffle,
     this.startItemId,
     this.title = 'Playing',
+    this.albumId,
     this.videoFileProbe = _probeVideoFile,
   });
 
@@ -38,6 +40,7 @@ class PlayerScreen extends ConsumerStatefulWidget {
   final bool? shuffle;
   final String? startItemId;
   final String title;
+  final String? albumId;
   final VideoFileProbe videoFileProbe;
 
   @override
@@ -113,9 +116,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     unawaited(VideoSystemUi.apply(immersive));
   }
 
-  Future<void> _toggleOrientation(BuildContext context) =>
-      chooseVideoOrientation();
-
   int _ratingFor(MediaItem item) => _ratingOverrides[item.id] ?? item.rating;
 
   void _setRating(MediaItem item, int rating) {
@@ -161,18 +161,31 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }
 
   Future<void> _openSettings(PlayerUiState ui) async {
+    if (ref.read(playerControllerProvider).playing) {
+      ref.read(playerControllerProvider.notifier).pause();
+    }
+    final video = _video;
+    if (video != null && video.value.isPlaying) {
+      await video.pause();
+      if (!mounted) return;
+    }
     final settings = ref.read(settingsControllerProvider);
     final item = ui.current;
+    final canSetCover = item != null &&
+        item.isVideo &&
+        video != null &&
+        widget.albumId != SystemAlbumIds.recycle;
     await showVideoSettingsSheet(
       context,
       advanced: videoAdvanced,
-      controller: _video,
-      defaultOrientation: settings.playerDefaultOrientation,
-      onDefaultOrientationChanged: (mode) => unawaited(
-        ref
-            .read(settingsControllerProvider.notifier)
-            .setPlayerDefaultOrientation(mode),
-      ),
+      controller: video,
+      onSetCurrentFrameAsCover: canSetCover
+          ? () => setVideoFrameAsAlbumCover(
+                item: item,
+                video: video,
+                albumId: widget.albumId,
+              )
+          : null,
       seekSeconds: settings.playerSeekSeconds,
       onSeekSecondsChanged: (seconds) => unawaited(
         ref
@@ -688,7 +701,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     return GestureDetector(
       onTap: _toggleChrome,
       child: InteractiveViewer(
-        child: Center(child: Image.file(file, fit: BoxFit.contain)),
+        child: Center(
+          child: RotatedBox(
+            key: const Key('media-rotated-box'),
+            quarterTurns: mediaRotationQuarterTurns,
+            child: Image.file(file, fit: BoxFit.contain),
+          ),
+        ),
       ),
     );
   }
@@ -866,15 +885,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     IconButton(
                       iconSize: 28,
                       color: Colors.white,
-                      tooltip: landscape
-                          ? context.l10n.portrait
-                          : context.l10n.landscape,
-                      onPressed: () => unawaited(_toggleOrientation(context)),
-                      icon: Icon(
-                        landscape
-                            ? Icons.stay_current_portrait
-                            : Icons.stay_current_landscape,
-                      ),
+                      tooltip: context.l10n.rotateClockwise,
+                      onPressed: rotateMediaClockwise,
+                      icon: const Icon(Icons.rotate_right),
                     ),
                   ],
                 ),
@@ -928,7 +941,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             onPlayPause: _toggleVideoPlayPause,
             onNext: () =>
                 unawaited(ref.read(playerControllerProvider.notifier).next()),
-            onToggleOrientation: () => unawaited(_toggleOrientation(context)),
+            onToggleOrientation: rotateMediaClockwise,
             onChooseFit: () => unawaited(_chooseFit()),
             onOpenSettings: () => unawaited(_openSettings(ui)),
             showTransport: false,

@@ -344,8 +344,8 @@ class _VideoBottomControlsState extends State<VideoBottomControls> {
                         ),
                         _iconButton(
                           context,
-                          icon: Icons.screen_rotation,
-                          tooltip: context.l10n.videoOrientation,
+                          icon: Icons.rotate_right,
+                          tooltip: context.l10n.rotateClockwise,
                           onPressed: widget.onToggleOrientation,
                         ),
                         _iconButton(
@@ -618,8 +618,7 @@ Future<void> showVideoSettingsSheet(
   ValueChanged<int>? onRatingChanged,
   AdvancedVideoController? advanced,
   VideoPlayerController? controller,
-  String defaultOrientation = 'auto',
-  ValueChanged<String>? onDefaultOrientationChanged,
+  Future<bool> Function()? onSetCurrentFrameAsCover,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -644,8 +643,7 @@ Future<void> showVideoSettingsSheet(
       onRatingChanged: onRatingChanged,
       advanced: advanced,
       controller: controller,
-      defaultOrientation: defaultOrientation,
-      onDefaultOrientationChanged: onDefaultOrientationChanged,
+      onSetCurrentFrameAsCover: onSetCurrentFrameAsCover,
     ),
   );
 }
@@ -669,14 +667,12 @@ class _VideoSettingsSheet extends StatefulWidget {
     this.onRatingChanged,
     this.advanced,
     this.controller,
-    this.defaultOrientation = 'auto',
-    this.onDefaultOrientationChanged,
+    this.onSetCurrentFrameAsCover,
   });
 
   final AdvancedVideoController? advanced;
   final VideoPlayerController? controller;
-  final String defaultOrientation;
-  final ValueChanged<String>? onDefaultOrientationChanged;
+  final Future<bool> Function()? onSetCurrentFrameAsCover;
   final int seekSeconds;
   final ValueChanged<int> onSeekSecondsChanged;
   final int dragSeekSeconds;
@@ -707,7 +703,25 @@ class _VideoSettingsSheetState extends State<_VideoSettingsSheet> {
   late bool? _looping = widget.looping;
   late bool? _shuffle = widget.shuffle;
   late int? _rating = widget.rating;
-  late String _defaultOrientation = widget.defaultOrientation;
+  bool _savingCover = false;
+  String? _coverError;
+
+  Future<void> _handleSetCover() async {
+    final callback = widget.onSetCurrentFrameAsCover;
+    if (_savingCover || callback == null) return;
+    setState(() {
+      _savingCover = true;
+      _coverError = null;
+    });
+    try {
+      final saved = await callback();
+      if (mounted && saved) Navigator.of(context).pop();
+    } catch (error) {
+      if (mounted) setState(() => _coverError = error.toString());
+    } finally {
+      if (mounted) setState(() => _savingCover = false);
+    }
+  }
 
   Future<void> _changePlaybackSpeed(double speed) async {
     if (_changingPlaybackSpeed || speed == _playbackSpeed) return;
@@ -868,24 +882,30 @@ class _VideoSettingsSheetState extends State<_VideoSettingsSheet> {
                     widget.onShuffleChanged!(value);
                   },
                 ),
-              if (widget.onDefaultOrientationChanged != null)
+              if (widget.onSetCurrentFrameAsCover != null) ...[
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.screen_rotation),
-                  title: Text(context.l10n.videoDefaultOrientation),
-                  subtitle:
-                      Text(videoOrientationLabel(context, _defaultOrientation)),
-                  onTap: () async {
-                    final mode = await showVideoOrientationSheet(
-                      context,
-                      current: _defaultOrientation,
-                      defaults: true,
-                    );
-                    if (mode == null || !mounted) return;
-                    setState(() => _defaultOrientation = mode);
-                    widget.onDefaultOrientationChanged!(mode);
-                  },
+                  leading: _savingCover
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.photo_camera_outlined),
+                  title: Text(context.l10n.setCurrentFrameAsCover),
+                  onTap:
+                      _savingCover ? null : () => unawaited(_handleSetCover()),
                 ),
+                if (_coverError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                    child: Text(
+                      context.l10n.errorWithDetails(_coverError!),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+              ],
               if (widget.advanced != null && widget.controller != null)
                 ListTile(
                   contentPadding: EdgeInsets.zero,

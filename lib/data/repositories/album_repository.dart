@@ -75,13 +75,18 @@ class AlbumRepository {
     final views = await Future.wait(
       albums.map((row) async {
         final album = _mapAlbum(row);
+        final trackTotal = isVideo != null && !album.isSystem;
         final results = await Future.wait<Object?>([
           _countFor(album, isVideo: isVideo),
           _coverFor(album, row.coverMediaId, isVideo: isVideo),
+          if (trackTotal) _countFor(album),
         ]);
+        final count = results[0] as int;
+        final totalCount = trackTotal ? results[2] as int : count;
         return AlbumView(
           album: album,
-          count: results[0] as int,
+          count: count,
+          totalCount: totalCount,
           cover: results[1] as MediaItem?,
         );
       }),
@@ -114,7 +119,7 @@ class AlbumRepository {
       final valid = pinned != null && await _isAlbumMember(album, pinned);
       if (!valid) {
         await _db.setAlbumCover(album.id, null);
-      } else if (isVideo == null || pinned.isVideo == isVideo) {
+      } else {
         row = pinned;
       }
     }

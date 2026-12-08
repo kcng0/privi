@@ -298,6 +298,12 @@ abstract class AppLocalizations {
   /// **'New vault album'**
   String get newVaultAlbum;
 
+  /// No description provided for @newAlbumCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Album created'**
+  String get newAlbumCreated;
+
   /// No description provided for @albumNameHint.
   ///
   /// In en, this message translates to:
@@ -2499,6 +2505,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Advanced playback is unavailable on this player.'**
   String get videoAdvancedUnavailable;
+
+  /// No description provided for @rotateClockwise.
+  ///
+  /// In en, this message translates to:
+  /// **'Rotate 90°'**
+  String get rotateClockwise;
+
+  /// No description provided for @setCurrentFrameAsCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Use current frame as album cover'**
+  String get setCurrentFrameAsCover;
+
+  /// No description provided for @chooseCoverAlbum.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose album for cover'**
+  String get chooseCoverAlbum;
+
+  /// No description provided for @couldNotCaptureFrame.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not capture the current frame'**
+  String get couldNotCaptureFrame;
 }
 
 class _AppLocalizationsDelegate

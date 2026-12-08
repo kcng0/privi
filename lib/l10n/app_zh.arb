@@ -33,6 +33,7 @@
   "videosOnlyTapPhotos": "仅视频 · 点按切换照片",
   "newAlbum": "新建相册",
   "newVaultAlbum": "新建私密相册",
+  "newAlbumCreated": "相册已创建",
   "albumNameHint": "相册名称",
   "rename": "重命名",
   "renameAlbum": "重命名相册",
@@ -406,5 +407,9 @@
   "videoSetA": "当前位置设为 A",
   "videoSetB": "当前位置设为 B",
   "videoClearAb": "清除 A–B",
-  "videoAdvancedUnavailable": "当前播放器不支持高级播放功能。"
+  "videoAdvancedUnavailable": "当前播放器不支持高级播放功能。",
+  "rotateClockwise": "顺时针旋转 90°",
+  "setCurrentFrameAsCover": "将当前画面设为相册封面",
+  "chooseCoverAlbum": "选择要设置封面的相册",
+  "couldNotCaptureFrame": "无法截取当前视频画面"
 }

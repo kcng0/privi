@@ -4,55 +4,7 @@ import 'package:video_player/video_player.dart';
 
 import '../../application/player/advanced_video_controller.dart';
 import '../../core/l10n.dart';
-import '../../domain/models/video_playback_settings.dart';
 import 'video_player_surface.dart';
-
-String videoOrientationLabel(BuildContext context, String mode) =>
-    switch (mode) {
-      'portrait' => context.l10n.portrait,
-      'reversePortrait' => context.l10n.videoReversePortrait,
-      'landscape' => context.l10n.landscape,
-      'reverseLandscape' => context.l10n.videoReverseLandscape,
-      'sensorLandscape' => context.l10n.videoSensorLandscape,
-      'sensorPortrait' => context.l10n.videoSensorPortrait,
-      'lastLocked' => context.l10n.videoLastLocked,
-      _ => context.l10n.videoAutoOrientation,
-    };
-
-Future<String?> showVideoOrientationSheet(
-  BuildContext context, {
-  required String current,
-  bool defaults = false,
-}) =>
-    showModalBottomSheet<String>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (context) => ConstrainedBox(
-        constraints:
-            BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .9),
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            ListTile(
-              title: Text(
-                defaults
-                    ? context.l10n.videoDefaultOrientation
-                    : context.l10n.videoOrientation,
-              ),
-            ),
-            for (final mode in defaults
-                ? videoDefaultOrientationOptions
-                : videoSessionOrientationOptions)
-              ListTile(
-                title: Text(videoOrientationLabel(context, mode)),
-                trailing: current == mode ? const Icon(Icons.check) : null,
-                onTap: () => Navigator.pop(context, mode),
-              ),
-          ],
-        ),
-      ),
-    );
 
 Future<void> showVideoAdvancedSheet(
   BuildContext context, {

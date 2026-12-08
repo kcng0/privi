@@ -62,34 +62,28 @@ class _HomeShellState extends ConsumerState<HomeShell>
   }
 
   Future<void> _newAlbum() async {
-    final controller = TextEditingController();
     final name = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(context.l10n.newAlbum),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(hintText: context.l10n.albumNameHint),
-          textCapitalization: TextCapitalization.sentences,
-          onSubmitted: (v) => Navigator.pop(ctx, v),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(context.l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, controller.text),
-            child: Text(context.l10n.create),
-          ),
-        ],
-      ),
+      builder: (_) => const _NewAlbumDialog(),
     );
     if (name == null || name.trim().isEmpty) return;
-    final album = await ref.read(albumRepositoryProvider).createUserAlbum(name);
+    try {
+      await ref.read(albumRepositoryProvider).createUserAlbum(name);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.errorWithDetails('$error'))),
+        );
+      }
+      return;
+    }
     if (!mounted) return;
-    _openAlbum(album.id, album.name);
+    if (_tabs.index != 1) {
+      _tabs.animateTo(1);
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(context.l10n.newAlbumCreated)),
+    );
   }
 
   Future<void> _newGroup() async {
@@ -541,7 +535,6 @@ class _InvisibleTab extends ConsumerWidget {
         AlbumView? favorites;
         AlbumView? allMedia;
         AlbumView? recycle;
-        final user = <AlbumView>[];
 
         for (final v in views) {
           switch (v.album.systemKind) {
@@ -552,8 +545,7 @@ class _InvisibleTab extends ConsumerWidget {
             case SystemAlbumKind.recycle:
               recycle = v;
             case null:
-              // Hide empty user albums (no images/videos after filter/hide).
-              if (v.count > 0) user.add(v);
+              break;
           }
         }
 
@@ -1123,6 +1115,7 @@ class _InvisibleTab extends ConsumerWidget {
             systemKind: album.systemKind,
             albumId: album.id,
           ),
+          albumId: album.id,
         ),
       ),
     );
@@ -1312,8 +1305,13 @@ class _MosaicTile extends StatelessWidget {
         coverPath.isNotEmpty &&
         (cell.preferCover || cell.icon == null || group != null);
 
+    final tileColor =
+        !useCover && !cell.action && cell.icon == null && group == null
+            ? context.vaultColors.surfaceAlt
+            : context.vaultColors.chrome;
+
     return Material(
-      color: context.vaultColors.chrome,
+      color: tileColor,
       child: InkWell(
         onTap: onTap,
         onLongPress: onLongPress,
@@ -1331,26 +1329,20 @@ class _MosaicTile extends StatelessWidget {
                     ColoredBox(color: context.vaultColors.chrome),
               )
             else if (cell.action || cell.icon != null || group != null)
-              ColoredBox(
-                color: context.vaultColors.chrome,
-                child: Center(
-                  child: Icon(
-                    group != null ? Icons.layers_outlined : cell.icon,
-                    size: 40,
-                    color: cell.accent
-                        ? heart
-                        : Colors.white.withValues(alpha: 0.75),
-                  ),
+              Center(
+                child: Icon(
+                  group != null ? Icons.layers_outlined : cell.icon,
+                  size: 40,
+                  color: cell.accent
+                      ? heart
+                      : Colors.white.withValues(alpha: 0.75),
                 ),
               )
             else
-              ColoredBox(
-                color: context.vaultColors.surfaceAlt,
-                child: const Center(
-                  child: Icon(
-                    Icons.photo_album_outlined,
-                    color: Colors.white54,
-                  ),
+              const Center(
+                child: Icon(
+                  Icons.photo_album_outlined,
+                  color: Colors.white54,
                 ),
               ),
             if (useCover)
@@ -1530,14 +1522,17 @@ class _ShelfListTile extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(color: Colors.white),
         ),
-        subtitle: Text(
-          group != null
-              ? context.l10n.albumsCount(group.members.length)
-              : hearts.isEmpty
-                  ? context.l10n.itemsCount(view?.count ?? 0)
-                  : '$hearts  ${context.l10n.itemsCount(view?.count ?? 0)}',
-          style: TextStyle(color: context.vaultColors.heart),
-        ),
+        subtitle: cell.action
+            ? null
+            : Text(
+                group != null
+                    ? context.l10n.albumsCount(group.members.length)
+                    : hearts.isEmpty
+                        ? context.l10n.itemsCount(view?.count ?? 0)
+                        : '$hearts  '
+                            '${context.l10n.itemsCount(view?.count ?? 0)}',
+                style: TextStyle(color: context.vaultColors.heart),
+              ),
         trailing: view == null && group == null
             ? null
             : Row(
@@ -1577,6 +1572,59 @@ class _ListIcon extends StatelessWidget {
             ? context.vaultColors.heart
             : Colors.white.withValues(alpha: 0.75),
       ),
+    );
+  }
+}
+
+class _NewAlbumDialog extends StatefulWidget {
+  const _NewAlbumDialog();
+
+  @override
+  State<_NewAlbumDialog> createState() => _NewAlbumDialogState();
+}
+
+class _NewAlbumDialogState extends State<_NewAlbumDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final trimmed = _controller.text.trim();
+    if (trimmed.isEmpty) return;
+    Navigator.pop(context, trimmed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(context.l10n.newAlbum),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        decoration: InputDecoration(hintText: context.l10n.albumNameHint),
+        textCapitalization: TextCapitalization.sentences,
+        onSubmitted: (_) => _submit(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(context.l10n.cancel),
+        ),
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: _controller,
+          builder: (context, value, _) {
+            final valid = value.text.trim().isNotEmpty;
+            return FilledButton(
+              onPressed: valid ? _submit : null,
+              child: Text(context.l10n.create),
+            );
+          },
+        ),
+      ],
     );
   }
 }

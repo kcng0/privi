@@ -5,14 +5,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:video_player/video_player.dart';
+import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
 import '../../application/player/advanced_video_controller.dart';
 import '../../application/player/picture_in_picture_controller.dart';
 import '../../application/player/video_preview_coordinator.dart';
+import '../../application/providers.dart';
 import '../../application/settings/settings_controller.dart';
 import '../../core/l10n.dart';
+import '../../data/services/playback/media_kit_video_player_platform.dart';
 import '../../data/services/playback_orientation_service.dart';
-import '../../data/services/video_frame_service.dart';
+import '../../domain/models/album.dart';
+import '../../domain/models/media_item.dart';
+import '../common/vault_sheet.dart';
 import 'video_advanced_controls.dart';
 import 'video_playback_lifecycle.dart';
 import 'video_player_surface.dart';
@@ -79,6 +84,7 @@ mixin VideoPresentationSession<T extends ConsumerStatefulWidget>
   bool videoTouchLocked = false;
   bool videoOrientationLocked = false;
   String videoOrientation = 'auto';
+  int mediaRotationQuarterTurns = 0;
   bool _orientationStarted = false;
   Future<void> _orientationOperations = Future<void>.value();
 
@@ -94,14 +100,21 @@ mixin VideoPresentationSession<T extends ConsumerStatefulWidget>
   bool get videoPipSupported =>
       ref.watch(pictureInPictureControllerProvider).supported;
 
+  void rotateMediaClockwise() {
+    setState(() {
+      mediaRotationQuarterTurns = (mediaRotationQuarterTurns + 1) % 4;
+    });
+  }
+
   void bindVideoPresentation(VideoPlayerController controller, String path) {
     if (identical(_presentationVideo, controller)) return;
     detachVideoPresentation();
     _presentationVideo = controller;
     videoAdvanced = AdvancedVideoController(controller);
+    final frameService = ref.read(videoFrameServiceProvider);
     _preview = VideoPreviewCoordinator(
       load: (position) =>
-          VideoFrameService().frameAtTime(path: path, position: position),
+          frameService.frameAtTime(path: path, position: position),
     );
     _startVideoOrientation();
   }
@@ -214,10 +227,143 @@ mixin VideoPresentationSession<T extends ConsumerStatefulWidget>
     }
   }
 
-  Future<void> chooseVideoOrientation() async {
-    final selected =
-        await showVideoOrientationSheet(context, current: videoOrientation);
-    if (selected != null && mounted) await _setVideoOrientation(selected);
+  Future<Uint8List?> captureCurrentVideoFrame(
+    VideoPlayerController controller,
+    String path,
+  ) async {
+    final frameService = ref.read(videoFrameServiceProvider);
+    final turns = mediaRotationQuarterTurns;
+    final nativeBytes = await frameService.frameAtTime(
+      path: path,
+      position: controller.value.position,
+      maxSize: 1440,
+      exact: true,
+      rotationQuarterTurns: turns,
+      quality: 92,
+    );
+    if (nativeBytes != null && nativeBytes.isNotEmpty) {
+      return nativeBytes;
+    }
+    final platform = VideoPlayerPlatform.instance;
+    if (platform is MediaKitVideoPlayerPlatform) {
+      // VideoPlayerController does not expose its internal player publicly.
+      // ignore: invalid_use_of_visible_for_testing_member
+      final fallback = await platform.captureFrame(controller.playerId);
+      if (fallback != null && fallback.isNotEmpty) {
+        if (turns != 0) {
+          final rotated = await frameService.rotateImageBytes(
+            bytes: fallback,
+            rotationQuarterTurns: turns,
+            quality: 92,
+          );
+          if (rotated != null && rotated.isNotEmpty) return rotated;
+        }
+        return fallback;
+      }
+    }
+    return null;
+  }
+
+  Future<bool> setVideoFrameAsAlbumCover({
+    required MediaItem item,
+    required VideoPlayerController video,
+    required String? albumId,
+  }) async {
+    if (albumId == SystemAlbumIds.recycle) return false;
+    final targetAlbumId = await _resolveCoverTargetAlbumId(albumId);
+    if (!mounted || targetAlbumId == null) return false;
+    final bytes = await captureCurrentVideoFrame(video, item.privatePath);
+    if (!mounted) return false;
+    if (bytes == null || bytes.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.couldNotCaptureFrame)),
+      );
+      return false;
+    }
+    await ref.read(videoCoverServiceProvider).saveFrameAsAlbumCover(
+          albumId: targetAlbumId,
+          sourceVideo: item,
+          position: video.value.position,
+          frameBytes: bytes,
+        );
+    if (!mounted) return true;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(context.l10n.coverUpdated)),
+    );
+    return true;
+  }
+
+  Future<String?> _resolveCoverTargetAlbumId(String? albumId) async {
+    if (albumId != null &&
+        albumId != SystemAlbumIds.all &&
+        albumId != SystemAlbumIds.recycle) {
+      return albumId;
+    }
+    final albums = await ref.read(albumRepositoryProvider).listUserAlbums();
+    if (!mounted) return null;
+    return showVaultSheet<String>(
+      context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(ctx).height * 0.75,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: Text(
+                  ctx.l10n.chooseCoverAlbum,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.only(bottom: 12),
+                  itemCount: albums.length + 1,
+                  itemBuilder: (ctx, index) {
+                    if (index == 0) {
+                      return ListTile(
+                        leading:
+                            const Icon(Icons.favorite, color: Colors.white70),
+                        title: Text(
+                          ctx.l10n.favorites,
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                        onTap: () =>
+                            Navigator.pop(ctx, SystemAlbumIds.favorites),
+                      );
+                    }
+                    final album = albums[index - 1];
+                    return ListTile(
+                      leading: const Icon(
+                        Icons.photo_album_outlined,
+                        color: Colors.white70,
+                      ),
+                      title: Text(
+                        album.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                      onTap: () => Navigator.pop(ctx, album.id),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> toggleVideoOrientationLock() async {
@@ -298,6 +444,7 @@ mixin VideoPresentationSession<T extends ConsumerStatefulWidget>
               controller: controller,
               fitMode: fitMode,
               displaySize: state.displaySize.isEmpty ? null : state.displaySize,
+              quarterTurns: mediaRotationQuarterTurns,
             ),
           ),
         ),

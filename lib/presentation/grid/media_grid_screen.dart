@@ -129,8 +129,11 @@ class _MediaGridScreenState extends ConsumerState<MediaGridScreen> {
     if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            ViewerScreen(items: List.of(items), initialIndex: index),
+        builder: (_) => ViewerScreen(
+          items: List.of(items),
+          initialIndex: index,
+          albumId: widget.albumId,
+        ),
       ),
     );
   }
@@ -166,6 +169,7 @@ class _MediaGridScreenState extends ConsumerState<MediaGridScreen> {
           items: List.of(items),
           shuffle: shuffle,
           title: widget.title,
+          albumId: widget.albumId,
         ),
       ),
     );

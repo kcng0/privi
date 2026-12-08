@@ -15,6 +15,7 @@ import '../../application/settings/settings_controller.dart';
 import '../../core/constants.dart';
 import '../../core/l10n.dart';
 import '../../domain/enums.dart';
+import '../../domain/models/album.dart';
 import '../../domain/models/media_item.dart';
 import '../common/heart_rating_bar.dart';
 import '../common/keep_vault_unlocked.dart';
@@ -30,10 +31,12 @@ class ViewerScreen extends ConsumerStatefulWidget {
     super.key,
     required this.items,
     required this.initialIndex,
+    this.albumId,
   }) : assert(items.length > 0);
 
   final List<MediaItem> items;
   final int initialIndex;
+  final String? albumId;
 
   @override
   ConsumerState<ViewerScreen> createState() => _ViewerScreenState();
@@ -106,9 +109,6 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     _lastImmersive = immersive;
     unawaited(VideoSystemUi.apply(immersive));
   }
-
-  Future<void> _toggleOrientation(BuildContext context) =>
-      chooseVideoOrientation();
 
   Future<void> _syncVideo() {
     final item = _current;
@@ -339,19 +339,28 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   }
 
   Future<void> _openSettings() async {
+    final video = _video;
+    if (video != null && video.value.isPlaying) {
+      await video.pause();
+      if (!mounted) return;
+    }
     final settings = ref.read(settingsControllerProvider);
     final externalSupported =
         ref.read(externalPlayerCoordinatorProvider).supported;
+    final canSetCover = _current.isVideo &&
+        video != null &&
+        widget.albumId != SystemAlbumIds.recycle;
     await showVideoSettingsSheet(
       context,
       advanced: videoAdvanced,
-      controller: _video,
-      defaultOrientation: settings.playerDefaultOrientation,
-      onDefaultOrientationChanged: (mode) => unawaited(
-        ref
-            .read(settingsControllerProvider.notifier)
-            .setPlayerDefaultOrientation(mode),
-      ),
+      controller: video,
+      onSetCurrentFrameAsCover: canSetCover
+          ? () => setVideoFrameAsAlbumCover(
+                item: _current,
+                video: video,
+                albumId: widget.albumId,
+              )
+          : null,
       seekSeconds: settings.playerSeekSeconds,
       onSeekSecondsChanged: (seconds) => unawaited(
         ref
@@ -521,6 +530,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     return ZoomableMediaImage(
       file: file,
       heroTag: 'media-hero-${item.id}',
+      quarterTurns: mediaRotationQuarterTurns,
       onTap: _toggleChrome,
       onZoomChanged: (zoomed) {
         if (_imageZoomed == zoomed) return;
@@ -566,7 +576,10 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
           child: Stack(
             alignment: Alignment.center,
             children: [
-              Image.file(File(thumb), fit: BoxFit.contain),
+              RotatedBox(
+                quarterTurns: mediaRotationQuarterTurns,
+                child: Image.file(File(thumb), fit: BoxFit.contain),
+              ),
               Icon(
                 active ? Icons.hourglass_top : Icons.play_circle_fill,
                 size: 64,
@@ -703,7 +716,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
             onSeek: _seekTo,
             onPlayPause: _togglePlayPause,
             onNext: () => unawaited(_showItem(_index + 1)),
-            onToggleOrientation: () => unawaited(_toggleOrientation(context)),
+            onToggleOrientation: rotateMediaClockwise,
             onChooseFit: () => unawaited(_chooseFit()),
             onOpenSettings: () => unawaited(_openSettings()),
             showTransport: false,
@@ -753,16 +766,10 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                       icon: const Icon(Icons.skip_previous),
                     ),
                     IconButton(
-                      tooltip: landscape
-                          ? context.l10n.portrait
-                          : context.l10n.landscape,
+                      tooltip: context.l10n.rotateClockwise,
                       color: Colors.white,
-                      onPressed: () => unawaited(_toggleOrientation(context)),
-                      icon: Icon(
-                        landscape
-                            ? Icons.stay_current_portrait
-                            : Icons.stay_current_landscape,
-                      ),
+                      onPressed: rotateMediaClockwise,
+                      icon: const Icon(Icons.rotate_right),
                     ),
                     IconButton(
                       tooltip: context.l10n.nextMedia,

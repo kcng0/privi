@@ -14,6 +14,7 @@ class ZoomableMediaImage extends StatefulWidget {
     this.onTap,
     this.onZoomChanged,
     this.fit = BoxFit.contain,
+    this.quarterTurns = 0,
   });
 
   final File file;
@@ -21,6 +22,7 @@ class ZoomableMediaImage extends StatefulWidget {
   final VoidCallback? onTap;
   final ValueChanged<bool>? onZoomChanged;
   final BoxFit fit;
+  final int quarterTurns;
 
   static const zoomScale = 2.5;
 
@@ -74,12 +76,19 @@ class _ZoomableMediaImageState extends State<ZoomableMediaImage> {
 
   @override
   Widget build(BuildContext context) {
+    final turns = ((widget.quarterTurns % 4) + 4) % 4;
     Widget image = Image.file(widget.file, fit: widget.fit);
     final heroTag = widget.heroTag;
     if (heroTag != null) {
       image = Hero(tag: heroTag, child: image);
     }
-    image = Center(child: image);
+    image = Center(
+      child: RotatedBox(
+        key: const Key('media-rotated-box'),
+        quarterTurns: turns,
+        child: image,
+      ),
+    );
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.onTap,

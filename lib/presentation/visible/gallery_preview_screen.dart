@@ -270,9 +270,6 @@ class _GalleryPreviewScreenState extends ConsumerState<GalleryPreviewScreen>
     unawaited(VideoSystemUi.apply(immersive));
   }
 
-  Future<void> _toggleOrientation(BuildContext context) =>
-      chooseVideoOrientation();
-
   Future<void> _chooseFit() async {
     final selected = await showVideoFitModeSheet(context, current: _fitMode);
     if (selected != null && mounted) {
@@ -344,17 +341,16 @@ class _GalleryPreviewScreenState extends ConsumerState<GalleryPreviewScreen>
   }
 
   Future<void> _openSettings() async {
+    final video = _video;
+    if (video != null && video.value.isPlaying) {
+      await video.pause();
+      if (!mounted) return;
+    }
     final settings = ref.read(settingsControllerProvider);
     await showVideoSettingsSheet(
       context,
       advanced: videoAdvanced,
-      controller: _video,
-      defaultOrientation: settings.playerDefaultOrientation,
-      onDefaultOrientationChanged: (mode) => unawaited(
-        ref
-            .read(settingsControllerProvider.notifier)
-            .setPlayerDefaultOrientation(mode),
-      ),
+      controller: video,
       seekSeconds: settings.playerSeekSeconds,
       onSeekSecondsChanged: (seconds) => unawaited(
         ref
@@ -490,6 +486,7 @@ class _GalleryPreviewScreenState extends ConsumerState<GalleryPreviewScreen>
     if (_file != null && !_current.isVideo) {
       return ZoomableMediaImage(
         file: _file!,
+        quarterTurns: mediaRotationQuarterTurns,
         onTap: _toggleChrome,
         onZoomChanged: (zoomed) {
           if (_imageZoomed == zoomed) return;
@@ -583,7 +580,7 @@ class _GalleryPreviewScreenState extends ConsumerState<GalleryPreviewScreen>
           onSeek: _seekTo,
           onPlayPause: _togglePlayPause,
           onNext: () => unawaited(_showItem(_index + 1)),
-          onToggleOrientation: () => unawaited(_toggleOrientation(context)),
+          onToggleOrientation: rotateMediaClockwise,
           onChooseFit: () => unawaited(_chooseFit()),
           onOpenSettings: () => unawaited(_openSettings()),
           showTransport: false,
@@ -621,16 +618,10 @@ class _GalleryPreviewScreenState extends ConsumerState<GalleryPreviewScreen>
                   icon: const Icon(Icons.skip_previous),
                 ),
                 IconButton(
-                  tooltip: landscape
-                      ? context.l10n.portrait
-                      : context.l10n.landscape,
+                  tooltip: context.l10n.rotateClockwise,
                   color: Colors.white,
-                  onPressed: () => unawaited(_toggleOrientation(context)),
-                  icon: Icon(
-                    landscape
-                        ? Icons.stay_current_portrait
-                        : Icons.stay_current_landscape,
-                  ),
+                  onPressed: rotateMediaClockwise,
+                  icon: const Icon(Icons.rotate_right),
                 ),
                 IconButton(
                   tooltip: context.l10n.nextMedia,
