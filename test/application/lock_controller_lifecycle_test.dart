@@ -48,12 +48,14 @@ final class _SuccessfulBiometrics extends BiometricService {
 
 Future<ProviderContainer> createLockContainer({
   int autoLockSeconds = 30,
+  bool appLockEnabled = true,
   bool unlock = true,
   bool biometricEnabled = false,
   BiometricService? biometrics,
 }) async {
   SharedPreferences.setMockInitialValues({
     'auto_lock_seconds': autoLockSeconds,
+    'app_lock_enabled': appLockEnabled,
   });
   final preferences = await SharedPreferences.getInstance();
   final container = ProviderContainer(
@@ -139,6 +141,43 @@ void main() {
     controller.onAppLifecycle(AppLifecycleState.inactive);
     expect(await controller.unlockWithBiometric(), isTrue);
     controller.onAppLifecycle(AppLifecycleState.resumed);
+
+    expect(container.read(lockControllerProvider).status, LockStatus.unlocked);
+  });
+
+  test('default launch opens directly without lock when app lock is disabled',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(preferences),
+        securityServiceProvider.overrideWithValue(_CredentialSecurity()),
+        biometricServiceProvider.overrideWithValue(_UnavailableBiometrics()),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    expect(container.read(lockControllerProvider).status, LockStatus.unlocked);
+    await pumpEventQueue();
+    final state = container.read(lockControllerProvider);
+    expect(state.status, LockStatus.unlocked);
+    expect(state.lockEnabled, isFalse);
+  });
+
+  test('background resume and lock stay unlocked when app lock is disabled',
+      () async {
+    final container = await createLockContainer(
+      appLockEnabled: false,
+      unlock: false,
+      autoLockSeconds: 0,
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(lockControllerProvider.notifier);
+
+    controller.onAppLifecycle(AppLifecycleState.hidden);
+    controller.onAppLifecycle(AppLifecycleState.resumed);
+    controller.lock();
 
     expect(container.read(lockControllerProvider).status, LockStatus.unlocked);
   });

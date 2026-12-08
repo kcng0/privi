@@ -92,13 +92,53 @@ class _TestPip extends PictureInPictureController {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('App boots into lock setup with dark theme', (tester) async {
-    tester.view.physicalSize = const Size(400, 900);
+  testWidgets('App boots directly into HomeShell with dark theme by default',
+      (tester) async {
+    tester.view.physicalSize = const Size(420, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
     SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final database = AppDatabase.memory();
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(preferences),
+        databaseProvider.overrideWithValue(database),
+        securityServiceProvider.overrideWithValue(_FakeSecurity()),
+        biometricServiceProvider.overrideWithValue(_FakeBio()),
+        albumsProvider.overrideWith((ref) => Stream.value(const [])),
+      ],
+    );
+    addTearDown(() async {
+      container.dispose();
+      await database.close();
+    });
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const PrivateHeartApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Draw a pattern'), findsNothing);
+    expect(find.text('Visible'), findsOneWidget);
+    expect(find.text('Invisible'), findsOneWidget);
+    final MaterialApp app = tester.widget(find.byType(MaterialApp));
+    expect(app.themeMode, ThemeMode.dark);
+  });
+
+  testWidgets('App boots into lock setup with dark theme when app lock is on',
+      (tester) async {
+    tester.view.physicalSize = const Size(400, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    SharedPreferences.setMockInitialValues({'app_lock_enabled': true});
     final preferences = await SharedPreferences.getInstance();
     final database = AppDatabase.memory();
     final container = ProviderContainer(

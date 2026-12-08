@@ -932,22 +932,42 @@ class _InvisibleTab extends ConsumerWidget {
     if (!context.mounted) return;
     final choice = await showVaultSheet<String>(
       context,
+      isScrollControlled: true,
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final group in groups)
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(ctx).height * 0.75,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (groups.isNotEmpty)
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: groups.length,
+                    itemBuilder: (ctx, index) {
+                      final group = groups[index];
+                      return ListTile(
+                        leading: const Icon(Icons.layers_outlined),
+                        title: Text(
+                          group.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        onTap: () => Navigator.pop(ctx, group.id),
+                      );
+                    },
+                  ),
+                ),
               ListTile(
-                leading: const Icon(Icons.layers_outlined),
-                title: Text(group.name),
-                onTap: () => Navigator.pop(ctx, group.id),
+                leading: const Icon(Icons.add),
+                title: Text(context.l10n.newGroup),
+                onTap: () => Navigator.pop(ctx, '__new__'),
               ),
-            ListTile(
-              leading: const Icon(Icons.add),
-              title: Text(context.l10n.newGroup),
-              onTap: () => Navigator.pop(ctx, '__new__'),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

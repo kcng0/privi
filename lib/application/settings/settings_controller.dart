@@ -10,6 +10,7 @@ class AppSettings {
   const AppSettings({
     this.gridColumns = 3,
     this.albumColumns = 3,
+    this.appLockEnabled = false,
     this.autoLockSeconds = 30,
     this.playerExternal = true,
     this.playerSeekSeconds = 3,
@@ -28,6 +29,7 @@ class AppSettings {
 
   final int gridColumns; // 2–5
   final int albumColumns; // 3–4
+  final bool appLockEnabled;
   final int autoLockSeconds; // 0 = immediately
   final bool playerExternal;
   final int playerSeekSeconds;
@@ -50,6 +52,7 @@ class AppSettings {
   AppSettings copyWith({
     int? gridColumns,
     int? albumColumns,
+    bool? appLockEnabled,
     int? autoLockSeconds,
     bool? playerExternal,
     int? playerSeekSeconds,
@@ -68,6 +71,7 @@ class AppSettings {
     return AppSettings(
       gridColumns: gridColumns ?? this.gridColumns,
       albumColumns: albumColumns ?? this.albumColumns,
+      appLockEnabled: appLockEnabled ?? this.appLockEnabled,
       autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,
       playerExternal: playerExternal ?? this.playerExternal,
       playerSeekSeconds: playerSeekSeconds ?? this.playerSeekSeconds,
@@ -92,6 +96,7 @@ class AppSettings {
 class SettingsController extends Notifier<AppSettings> {
   static const _kGrid = 'grid_columns';
   static const _kAlbum = 'album_columns';
+  static const _kAppLockEnabled = 'app_lock_enabled';
   static const _kAutoLock = 'auto_lock_seconds';
   static const _kPlayer = 'player_external';
   static const _kPlayerSeek = 'player_seek_seconds';
@@ -118,6 +123,7 @@ class SettingsController extends Notifier<AppSettings> {
     return AppSettings(
       gridColumns: p.getInt(_kGrid) ?? 3,
       albumColumns: p.getInt(_kAlbum) ?? 3,
+      appLockEnabled: p.getBool(_kAppLockEnabled) ?? false,
       autoLockSeconds: p.getInt(_kAutoLock) ?? 30,
       playerExternal: p.getBool(_kPlayer) ?? true,
       playerSeekSeconds: p.getInt(_kPlayerSeek) ?? 3,
@@ -150,6 +156,11 @@ class SettingsController extends Notifier<AppSettings> {
   Future<void> setAlbumColumns(int n) async {
     state = state.copyWith(albumColumns: n.clamp(3, 4));
     await _prefs.setInt(_kAlbum, state.albumColumns);
+  }
+
+  Future<void> setAppLockEnabled(bool enabled) async {
+    state = state.copyWith(appLockEnabled: enabled);
+    await _prefs.setBool(_kAppLockEnabled, enabled);
   }
 
   Future<void> setAutoLockSeconds(int seconds) async {

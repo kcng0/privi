@@ -406,5 +406,7 @@
   "videoSetA": "当前位置设为 A",
   "videoSetB": "当前位置设为 B",
   "videoClearAb": "清除 A–B",
-  "videoAdvancedUnavailable": "当前播放器不支持高级播放功能。"
+  "videoAdvancedUnavailable": "当前播放器不支持高级播放功能。",
+  "appLock": "应用锁",
+  "appLockSubtitle": "打开应用时需要图案或生物识别解锁"
 }
