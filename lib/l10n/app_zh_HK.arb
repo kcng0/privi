@@ -264,6 +264,7 @@
   "backupRestoreWriteFailed": "無法還原備份，請檢查儲存權限和剩餘空間。",
   "backupExportFailedGeneric": "匯出失敗，請檢查來源檔案後重試。",
   "backupRestoreFailedGeneric": "還原失敗，請檢查備份後重試。",
+  "backupPermissionNeededBody": "Privi 需要所有檔案存取權限才能匯出或還原備份資料夾。請在設定中允許後再試。",
   "scanOrphans": "掃描孤立隱藏檔案",
   "scanningOrphans": "正在掃描孤立隱藏檔案…",
   "recoverVault": "重裝後復原保險庫",

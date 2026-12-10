@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:privi/application/backup/vault_backup_controller.dart';
 import 'package:privi/application/lock/lock_controller.dart';
+import 'package:privi/application/platform/vault_access.dart';
 import 'package:privi/application/providers.dart';
 import 'package:privi/application/update/app_restart_service.dart';
 import 'package:privi/application/update/app_update_service.dart';
@@ -273,6 +274,41 @@ void main() {
     expect(find.byKey(const ValueKey('vault-backup-retry')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('backup prompts for all-files access when grant is missing',
+      (tester) async {
+    final access = _FakeVaultAccess(ready: false, requiresUserGrant: true);
+    var pickerCalls = 0;
+    await _pumpSettings(
+      tester,
+      _FakeAppUpdateService(),
+      vaultAccess: access,
+      backupDirectoryPicker: (_) async {
+        pickerCalls++;
+        return '/backup';
+      },
+    );
+    final restoreTile = find.byKey(const ValueKey('settings-restore-vault'));
+    await tester.scrollUntilVisible(restoreTile, 500);
+
+    await tester.tap(restoreTile);
+    await tester.pumpAndSettle();
+
+    expect(pickerCalls, 0);
+    expect(find.text('Permission needed'), findsOneWidget);
+    expect(
+      find.text(
+        'Privi needs all-files access to export or restore backups. '
+        'Open Settings to allow it, then try again.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Open settings'));
+    await tester.pumpAndSettle();
+
+    expect(access.openSettingsCalls, 1);
+  });
 }
 
 Future<void> _pumpSettings(
@@ -280,6 +316,7 @@ Future<void> _pumpSettings(
   AppUpdateService appUpdateService, {
   AppRestartService? appRestartService,
   ExternalUrlLauncher? externalUrlLauncher,
+  VaultAccess? vaultAccess,
   VaultBackupDirectoryPicker? backupDirectoryPicker,
   VaultBackupOperations? backupOperations,
   bool backupBusy = false,
@@ -306,6 +343,9 @@ Future<void> _pumpSettings(
         ),
         appUpdateServiceProvider.overrideWithValue(appUpdateService),
         lockControllerProvider.overrideWith(_UnlockedLock.new),
+        vaultAccessProvider.overrideWithValue(
+          vaultAccess ?? _FakeVaultAccess(),
+        ),
         vaultSizeBytesProvider.overrideWith((ref) async => 0),
         if (backupDirectoryPicker != null)
           vaultBackupDirectoryPickerProvider.overrideWithValue(
@@ -428,4 +468,24 @@ class _FakeAppRestartService implements AppRestartService {
 class _UnlockedLock extends LockController {
   @override
   VaultLockState build() => const VaultLockState(status: LockStatus.unlocked);
+}
+
+final class _FakeVaultAccess implements VaultAccess {
+  _FakeVaultAccess({
+    this.ready = true,
+    this.requiresUserGrant = false,
+  });
+
+  final bool ready;
+  @override
+  final bool requiresUserGrant;
+  int openSettingsCalls = 0;
+
+  @override
+  Future<bool> isReady() async => ready;
+
+  @override
+  Future<void> openSettings() async {
+    openSettingsCalls++;
+  }
 }

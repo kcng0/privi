@@ -97,9 +97,20 @@ final class _VaultBackupManifestCodec {
 
   Future<_BackupManifest> read(String sourceDirectory) async {
     final manifestFile = await _validatedManifestFile(sourceDirectory);
+    final List<int> bytes;
+    try {
+      bytes = await manifestFile.readAsBytes();
+    } on FileSystemException catch (error) {
+      throw VaultBackupException(
+        VaultBackupErrorCode.payloadUnreadable,
+        fileName: VaultBackupService.manifestName,
+        stage: VaultBackupStage.checkingBackup,
+        cause: error,
+      );
+    }
     dynamic decoded;
     try {
-      decoded = jsonDecode(await manifestFile.readAsString());
+      decoded = jsonDecode(utf8.decode(bytes));
     } catch (error) {
       throw VaultBackupException(
         VaultBackupErrorCode.malformedManifest,
@@ -195,6 +206,13 @@ final class _VaultBackupManifestCodec {
       return file;
     } on VaultBackupException {
       rethrow;
+    } on FileSystemException catch (error) {
+      throw VaultBackupException(
+        VaultBackupErrorCode.payloadUnreadable,
+        fileName: VaultBackupService.manifestName,
+        stage: VaultBackupStage.checkingBackup,
+        cause: error,
+      );
     } catch (error) {
       throw VaultBackupException(
         VaultBackupErrorCode.malformedManifest,

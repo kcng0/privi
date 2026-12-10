@@ -887,6 +887,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Restore failed. Check the backup and try again.';
 
   @override
+  String get backupPermissionNeededBody =>
+      'Privi needs all-files access to export or restore backups. Open Settings to allow it, then try again.';
+
+  @override
   String get scanOrphans => 'Scan orphan hidden files';
 
   @override

@@ -496,6 +496,7 @@
   "backupRestoreWriteFailed": "Could not restore the backup. Check storage access and free space.",
   "backupExportFailedGeneric": "Export failed. Check the source files and try again.",
   "backupRestoreFailedGeneric": "Restore failed. Check the backup and try again.",
+  "backupPermissionNeededBody": "Privi needs all-files access to export or restore backups. Open Settings to allow it, then try again.",
   "scanOrphans": "Scan orphan hidden files",
   "scanningOrphans": "Scanning for orphan hidden files…",
   "recoverVault": "Recover vault after reinstall",
