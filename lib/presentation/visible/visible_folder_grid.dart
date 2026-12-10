@@ -117,9 +117,11 @@ class _VisibleFolderGridState extends ConsumerState<VisibleFolderGrid>
                 child: Padding(
                   padding: AppSpacing.screen,
                   child: Text(
-                    filter == MediaKindFilter.video
-                        ? context.l10n.noVideoFolders
-                        : context.l10n.noPhotoFolders,
+                    switch (filter) {
+                      MediaKindFilter.all => context.l10n.noMediaFolders,
+                      MediaKindFilter.image => context.l10n.noPhotoFolders,
+                      MediaKindFilter.video => context.l10n.noVideoFolders,
+                    },
                     style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                           color: Colors.white70,
                         ),

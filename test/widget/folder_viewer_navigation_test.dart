@@ -187,4 +187,81 @@ void main() {
     expect(find.text('alpha.jpg'), findsOneWidget);
     expect(find.text('1/2'), findsOneWidget);
   });
+
+  testWidgets('Visible mixed preview navigates between photos and videos',
+      (tester) async {
+    final container = await _container();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      _scopedApp(
+        container: container,
+        home: GalleryPreviewScreen(
+          items: [
+            _galleryImage('alpha'),
+            const GalleryAsset(id: 'beta', isVideo: true, title: 'beta.mp4'),
+          ],
+          initialIndex: 0,
+          resolveFile: (asset) async => File('/missing/${asset.title}'),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('alpha.jpg'), findsOneWidget);
+    expect(find.text('1/2'), findsOneWidget);
+
+    await _swipeToNext(tester);
+    await tester.pump();
+
+    expect(find.text('beta.mp4'), findsOneWidget);
+    expect(find.text('2/2'), findsOneWidget);
+    expect(find.byIcon(Icons.skip_previous), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.skip_previous));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('alpha.jpg'), findsOneWidget);
+    expect(find.text('1/2'), findsOneWidget);
+  });
+
+  testWidgets('Vault mixed viewer navigates between photos and videos',
+      (tester) async {
+    final container = await _container();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      _scopedApp(
+        container: container,
+        home: ViewerScreen(
+          items: [
+            _image('alpha'),
+            MediaItem(
+              id: 'beta',
+              privatePath: '/missing/beta.mp4',
+              originalName: 'beta.mp4',
+              mimeType: 'video/mp4',
+              isVideo: true,
+              rating: 0,
+              dateAdded: DateTime(2026),
+              sizeBytes: 1,
+            ),
+          ],
+          initialIndex: 0,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('alpha.jpg'), findsOneWidget);
+    expect(find.text('1/2'), findsOneWidget);
+
+    await _swipeToNext(tester);
+    await tester.pump();
+
+    expect(find.text('beta.mp4'), findsOneWidget);
+    expect(find.text('2/2'), findsOneWidget);
+  });
 }

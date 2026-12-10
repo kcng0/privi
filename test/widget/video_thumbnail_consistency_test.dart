@@ -127,13 +127,18 @@ void main() {
     expect(find.text('Delete'), findsOneWidget);
   });
 
-  test('Visible video preview playlist contains only folder videos', () {
+  test('Visible preview list keeps mixed order in all mode and filters by kind',
+      () {
     const items = [
       GalleryAsset(id: 'photo', isVideo: false, title: 'photo.jpg'),
       GalleryAsset(id: 'first', isVideo: true, title: 'first.mp4'),
       GalleryAsset(id: 'second', isVideo: true, title: 'second.mp4'),
     ];
 
+    expect(
+      visibleFolderPreviewItems(items).map((item) => item.id),
+      ['photo', 'first', 'second'],
+    );
     expect(
       visibleVideoPlaylist(items).map((item) => item.id),
       ['first', 'second'],

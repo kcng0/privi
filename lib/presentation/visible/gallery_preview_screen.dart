@@ -446,7 +446,7 @@ class _GalleryPreviewScreenState extends ConsumerState<GalleryPreviewScreen>
                     _video != null &&
                     _video!.value.isInitialized)
                   _videoBottomBar(landscape)
-                else if (_chrome && videoChromeAllowed && !_current.isVideo)
+                else if (_chrome && videoChromeAllowed)
                   _imageBottomBar(landscape),
               ],
             ),

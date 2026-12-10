@@ -30,10 +30,42 @@ enum LockStatus {
   unlocked,
 }
 
-/// Filter for Visible gallery (photo XOR video).
+/// Filter for Visible and Invisible media browsing (all, photos only, or videos only).
 enum MediaKindFilter {
-  image,
-  video,
+  all('all'),
+  image('image'),
+  video('video');
+
+  const MediaKindFilter(this.storageValue);
+
+  final String storageValue;
+
+  /// SQL/repository filter value (`null` = both photos and videos).
+  bool? get isVideoFilter => switch (this) {
+        MediaKindFilter.all => null,
+        MediaKindFilter.image => false,
+        MediaKindFilter.video => true,
+      };
+
+  bool matches({required bool isVideo}) => switch (this) {
+        MediaKindFilter.all => true,
+        MediaKindFilter.image => !isVideo,
+        MediaKindFilter.video => isVideo,
+      };
+
+  MediaKindFilter get next => switch (this) {
+        MediaKindFilter.all => MediaKindFilter.image,
+        MediaKindFilter.image => MediaKindFilter.video,
+        MediaKindFilter.video => MediaKindFilter.all,
+      };
+
+  static MediaKindFilter fromStorage(String? value) {
+    return switch (value) {
+      'image' => MediaKindFilter.image,
+      'video' => MediaKindFilter.video,
+      _ => MediaKindFilter.all,
+    };
+  }
 }
 
 /// Sort criteria for Invisible media grids (multi-select, ordered).

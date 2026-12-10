@@ -380,10 +380,7 @@ class _GroupContent extends ConsumerWidget {
     final items =
         await ref.read(albumRepositoryProvider).listMediaForAlbum(albumId);
     return items
-        .where(
-          (item) =>
-              kind == MediaKindFilter.video ? item.isVideo : !item.isVideo,
-        )
+        .where((item) => kind.matches(isVideo: item.isVideo))
         .toList(growable: false);
   }
 

@@ -681,6 +681,8 @@ class GalleryService {
 
   bool _matchesFilter(AssetEntity asset, MediaKindFilter filter) {
     return switch (filter) {
+      MediaKindFilter.all =>
+        asset.type == AssetType.image || asset.type == AssetType.video,
       MediaKindFilter.image => asset.type == AssetType.image,
       MediaKindFilter.video => asset.type == AssetType.video,
     };

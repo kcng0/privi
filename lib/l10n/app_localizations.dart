@@ -262,6 +262,12 @@ abstract class AppLocalizations {
   /// **'Multi-select items'**
   String get multiSelectItems;
 
+  /// No description provided for @photosAndVideos.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos & videos'**
+  String get photosAndVideos;
+
   /// No description provided for @photosOnly.
   ///
   /// In en, this message translates to:
@@ -274,6 +280,12 @@ abstract class AppLocalizations {
   /// **'Videos only'**
   String get videosOnly;
 
+  /// No description provided for @photosAndVideosTapPhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos & videos · tap for photos'**
+  String get photosAndVideosTapPhotos;
+
   /// No description provided for @photosOnlyTapVideos.
   ///
   /// In en, this message translates to:
@@ -285,6 +297,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Videos only · tap for photos'**
   String get videosOnlyTapPhotos;
+
+  /// No description provided for @videosOnlyTapAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Videos only · tap for all media'**
+  String get videosOnlyTapAll;
 
   /// No description provided for @newAlbum.
   ///
@@ -532,6 +550,12 @@ abstract class AppLocalizations {
   /// **'This action is unavailable on this platform'**
   String get operationUnavailableOnPlatform;
 
+  /// No description provided for @noMediaFolders.
+  ///
+  /// In en, this message translates to:
+  /// **'No media folders found'**
+  String get noMediaFolders;
+
   /// No description provided for @noPhotoFolders.
   ///
   /// In en, this message translates to:
@@ -669,6 +693,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No matches'**
   String get noMatches;
+
+  /// No description provided for @noMediaInFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'No media in this folder'**
+  String get noMediaInFolder;
 
   /// No description provided for @noPhotosInFolder.
   ///

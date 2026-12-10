@@ -253,10 +253,10 @@ final vaultSizeBytesProvider = FutureProvider.autoDispose<int>((ref) {
 });
 
 /// Home album cards (system + user) with live counts/covers.
-/// Respects the shared photo XOR video mode so Invisible matches Visible.
+/// Respects the shared media kind mode so Invisible matches Visible.
 final albumsProvider = StreamProvider<List<AlbumView>>((ref) {
   final kind = ref.watch(mediaKindFilterProvider);
-  final isVideo = kind == MediaKindFilter.video;
+  final isVideo = kind.isVideoFilter;
   return ref
       .watch(albumRepositoryProvider)
       .watchAlbumViewsReactive(isVideo: isVideo);
