@@ -16,6 +16,7 @@ import '../../application/settings/settings_controller.dart';
 import '../../core/constants.dart';
 import '../../core/l10n.dart';
 import '../../core/theme/vault_colors.dart';
+import '../../core/utils/album_query_utils.dart';
 import '../../core/utils/media_query_utils.dart';
 import '../../data/services/import/import_models.dart';
 import '../../data/services/outbound_share_service.dart';
@@ -251,11 +252,15 @@ class _MediaGridScreenState extends ConsumerState<MediaGridScreen> {
     final ids = ref.read(selectionControllerProvider).toList();
     if (ids.isEmpty) return;
     final allAlbums = await ref.read(albumRepositoryProvider).listUserAlbums();
-    final albums = _isUserAlbum
+    final filteredAlbums = _isUserAlbum
         ? allAlbums
             .where((album) => album.id != widget.albumId)
             .toList(growable: false)
         : allAlbums;
+    final albums = AlbumQueryUtils.apply(
+      albums: filteredAlbums,
+      sorts: ref.read(albumListPreferencesProvider).sorts,
+    );
     if (!mounted) return;
     if (albums.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -271,30 +276,9 @@ class _MediaGridScreenState extends ConsumerState<MediaGridScreen> {
     }
     final target = await showVaultSheet<String>(
       context,
-      showDragHandle: false,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                context.l10n.moveToAlbum,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            for (final a in albums)
-              ListTile(
-                title:
-                    Text(a.name, style: const TextStyle(color: Colors.white)),
-                onTap: () => Navigator.pop(ctx, a.id),
-              ),
-          ],
-        ),
-      ),
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => _MoveToAlbumSheet(albums: albums),
     );
     if (target == null) return;
     final repo = ref.read(albumRepositoryProvider);
@@ -973,6 +957,148 @@ class _MediaGridScreenState extends ConsumerState<MediaGridScreen> {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _MoveToAlbumSheet extends StatefulWidget {
+  const _MoveToAlbumSheet({required this.albums});
+
+  final List<Album> albums;
+
+  @override
+  State<_MoveToAlbumSheet> createState() => _MoveToAlbumSheetState();
+}
+
+class _MoveToAlbumSheetState extends State<_MoveToAlbumSheet> {
+  final _scrollController = ScrollController();
+  final _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final normalized = _query.trim().toLowerCase();
+    final filtered = normalized.isEmpty
+        ? widget.albums
+        : widget.albums
+            .where((album) => album.name.toLowerCase().contains(normalized))
+            .toList(growable: false);
+    final showSearch = widget.albums.length >= 6;
+    final viewInsets = MediaQuery.viewInsetsOf(context).bottom;
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.78;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: viewInsets),
+      child: SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxHeight),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: Text(
+                  context.l10n.moveToAlbum,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (showSearch)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: TextField(
+                    key: const ValueKey('move-to-album-search'),
+                    controller: _searchController,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(
+                        Icons.search,
+                        size: 20,
+                        color: Colors.white54,
+                      ),
+                      suffixIcon: _query.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: context.l10n.clear,
+                              icon: const Icon(
+                                Icons.close,
+                                size: 18,
+                                color: Colors.white54,
+                              ),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _query = '');
+                              },
+                            ),
+                      hintText: context.l10n.searchNameHint,
+                      hintStyle: const TextStyle(color: Colors.white54),
+                      isDense: true,
+                      filled: true,
+                      fillColor: Colors.white10,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                    onChanged: (value) => setState(() => _query = value),
+                  ),
+                ),
+              if (filtered.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 24,
+                  ),
+                  child: Text(
+                    context.l10n.noMatches,
+                    style: const TextStyle(color: Colors.white54),
+                  ),
+                )
+              else
+                Flexible(
+                  child: Scrollbar(
+                    controller: _scrollController,
+                    thumbVisibility: filtered.length > 6,
+                    child: ListView.builder(
+                      key: const ValueKey('move-to-album-list'),
+                      controller: _scrollController,
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.only(bottom: 12),
+                      itemCount: filtered.length,
+                      itemBuilder: (ctx, index) {
+                        final album = filtered[index];
+                        return ListTile(
+                          leading: const Icon(
+                            Icons.photo_album_outlined,
+                            color: Colors.white70,
+                          ),
+                          title: Text(
+                            album.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                          onTap: () => Navigator.pop(ctx, album.id),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }

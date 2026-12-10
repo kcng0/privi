@@ -1370,4 +1370,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get videoAdvancedUnavailable =>
       'Advanced playback is unavailable on this player.';
+
+  @override
+  String get appLock => 'App lock';
+
+  @override
+  String get appLockSubtitle =>
+      'Require pattern or biometric unlock when opening the app';
 }

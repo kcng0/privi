@@ -26,6 +26,7 @@ class VaultLockState {
     this.pinLength = 4,
     this.biometricEnabled = false,
     this.biometricAvailable = false,
+    this.lockEnabled = true,
   });
 
   final LockStatus status;
@@ -37,6 +38,7 @@ class VaultLockState {
   final int pinLength;
   final bool biometricEnabled;
   final bool biometricAvailable;
+  final bool lockEnabled;
 
   bool get usesPattern => lockKind != SecurityService.kindPin;
 
@@ -48,6 +50,7 @@ class VaultLockState {
     int? pinLength,
     bool? biometricEnabled,
     bool? biometricAvailable,
+    bool? lockEnabled,
     bool clearError = false,
   }) {
     return VaultLockState(
@@ -59,6 +62,7 @@ class VaultLockState {
       pinLength: pinLength ?? this.pinLength,
       biometricEnabled: biometricEnabled ?? this.biometricEnabled,
       biometricAvailable: biometricAvailable ?? this.biometricAvailable,
+      lockEnabled: lockEnabled ?? this.lockEnabled,
     );
   }
 }
@@ -79,6 +83,7 @@ class LockController extends Notifier<VaultLockState> {
 
   @override
   VaultLockState build() {
+    final lockEnabled = ref.read(settingsControllerProvider).appLockEnabled;
     ref.onDispose(() {
       _autoLockTimer?.cancel();
       _lockoutTimer?.cancel();
@@ -87,7 +92,10 @@ class LockController extends Notifier<VaultLockState> {
       _externalPlayerHandoffExpected = false;
     });
     Future.microtask(_bootstrap);
-    return const VaultLockState(status: LockStatus.locked);
+    return VaultLockState(
+      status: lockEnabled ? LockStatus.locked : LockStatus.unlocked,
+      lockEnabled: lockEnabled,
+    );
   }
 
   void _cancelAutoLockTimer() {
@@ -175,11 +183,17 @@ class LockController extends Notifier<VaultLockState> {
     final bioEnabled = await security.isBiometricEnabled();
     final bioHw = await bio.isHardwareAvailable();
     if (!ref.mounted) return;
+    final lockEnabled = ref.read(settingsControllerProvider).appLockEnabled;
     state = VaultLockState(
-      status: has ? LockStatus.locked : LockStatus.needsSetup,
+      status: !lockEnabled
+          ? LockStatus.unlocked
+          : has
+              ? LockStatus.locked
+              : LockStatus.needsSetup,
       lockKind: kind,
       biometricEnabled: bioEnabled,
       biometricAvailable: bioHw,
+      lockEnabled: lockEnabled,
     );
   }
 
@@ -443,10 +457,26 @@ class LockController extends Notifier<VaultLockState> {
     );
   }
 
+  void setLockEnabled(bool enabled) {
+    if (!enabled) {
+      _cancelAutoLockTimer();
+      _cancelLockoutTimer();
+      _externalPlayerHandoffExpected = false;
+      state = state.copyWith(
+        status: LockStatus.unlocked,
+        lockEnabled: false,
+        clearError: true,
+      );
+      return;
+    }
+    state = state.copyWith(lockEnabled: true, clearError: true);
+  }
+
   void lock() {
     _cancelAutoLockTimer();
     _cancelLockoutTimer();
     _externalPlayerHandoffExpected = false;
+    if (!state.lockEnabled) return;
     state = state.copyWith(status: LockStatus.locked, clearError: true);
   }
 
@@ -469,6 +499,11 @@ class LockController extends Notifier<VaultLockState> {
     AppLifecycleState lifecycle, {
     bool externalPlayerReturnedCleanly = false,
   }) {
+    if (!state.lockEnabled) {
+      _cancelAutoLockTimer();
+      _externalPlayerHandoffExpected = false;
+      return;
+    }
     final seconds = ref.read(settingsControllerProvider).autoLockSeconds;
 
     switch (lifecycle) {

@@ -1341,6 +1341,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get videoAdvancedUnavailable => '当前播放器不支持高级播放功能。';
+
+  @override
+  String get appLock => '应用锁';
+
+  @override
+  String get appLockSubtitle => '打开应用时需要图案或生物识别解锁';
 }
 
 /// The translations for Chinese, as used in China (`zh_CN`).
@@ -2680,6 +2686,12 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
 
   @override
   String get videoAdvancedUnavailable => '当前播放器不支持高级播放功能。';
+
+  @override
+  String get appLock => '应用锁';
+
+  @override
+  String get appLockSubtitle => '打开应用时需要图案或生物识别解锁';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -4019,4 +4031,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get videoAdvancedUnavailable => '目前播放器不支援進階播放功能。';
+
+  @override
+  String get appLock => '應用程式鎖';
+
+  @override
+  String get appLockSubtitle => '開啟應用程式時需要圖案或生物認證解鎖';
 }

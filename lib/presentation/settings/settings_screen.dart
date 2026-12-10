@@ -41,76 +41,90 @@ class SettingsScreen extends ConsumerWidget {
       body: ListView(
         children: [
           _SectionHeader(context.l10n.sectionSecurity),
-          ListTile(
-            leading: const Icon(Icons.lock_outline),
-            title: Text(context.l10n.lockNow),
-            onTap: () {
-              ref.read(lockControllerProvider.notifier).lock();
-              Navigator.of(context).popUntil((r) => r.isFirst);
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.gesture),
-            title: Text(context.l10n.changePattern),
-            subtitle: Text(context.l10n.rootUnlockCredential),
-            onTap: () => _changePattern(context, ref),
-          ),
           SwitchListTile(
-            secondary: const Icon(Icons.fingerprint),
-            title: Text(context.l10n.biometricUnlock),
-            subtitle: Text(
-              lock.biometricAvailable
-                  ? context.l10n.biometricAvailable
-                  : context.l10n.biometricUnavailable,
+            key: const ValueKey('settings-app-lock'),
+            secondary: Icon(
+              s.appLockEnabled ? Icons.lock_outline : Icons.lock_open_outlined,
             ),
-            value: lock.biometricEnabled && lock.biometricAvailable,
-            onChanged: !lock.biometricAvailable
-                ? null
-                : (v) async {
-                    try {
-                      final ok = await ref.setBiometricEnabledUi(context, v);
-                      if (!ok && context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              v
-                                  ? context.l10n.biometricCancelled
-                                  : context.l10n.biometricUpdateFailed,
+            title: Text(context.l10n.appLock),
+            subtitle: Text(context.l10n.appLockSubtitle),
+            value: s.appLockEnabled,
+            onChanged: (v) => _toggleAppLock(context, ref, v),
+          ),
+          if (s.appLockEnabled) ...[
+            ListTile(
+              leading: const Icon(Icons.lock_outline),
+              title: Text(context.l10n.lockNow),
+              onTap: () {
+                ref.read(lockControllerProvider.notifier).lock();
+                Navigator.of(context).popUntil((r) => r.isFirst);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.gesture),
+              title: Text(context.l10n.changePattern),
+              subtitle: Text(context.l10n.rootUnlockCredential),
+              onTap: () => _changePattern(context, ref),
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.fingerprint),
+              title: Text(context.l10n.biometricUnlock),
+              subtitle: Text(
+                lock.biometricAvailable
+                    ? context.l10n.biometricAvailable
+                    : context.l10n.biometricUnavailable,
+              ),
+              value: lock.biometricEnabled && lock.biometricAvailable,
+              onChanged: !lock.biometricAvailable
+                  ? null
+                  : (v) async {
+                      try {
+                        final ok = await ref.setBiometricEnabledUi(context, v);
+                        if (!ok && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                v
+                                    ? context.l10n.biometricCancelled
+                                    : context.l10n.biometricUpdateFailed,
+                              ),
                             ),
-                          ),
+                          );
+                        }
+                      } catch (e, stackTrace) {
+                        debugPrint(
+                          'biometric setting update: $e\n$stackTrace',
                         );
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(context.l10n.biometricUpdateFailed),
+                            ),
+                          );
+                        }
                       }
-                    } catch (e, stackTrace) {
-                      debugPrint('biometric setting update: $e\n$stackTrace');
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(context.l10n.biometricUpdateFailed),
-                          ),
-                        );
-                      }
-                    }
+                    },
+            ),
+            ListTile(
+              leading: const Icon(Icons.timer_outlined),
+              title: Text(context.l10n.autoLock),
+              subtitle: Text(_autoLockLabel(context, s.autoLockSeconds)),
+              onTap: () async {
+                final v = await _pick<int>(
+                  context,
+                  title: context.l10n.autoLock,
+                  options: {
+                    context.l10n.autoLockImmediately: 0,
+                    context.l10n.autoLockSeconds(30): 30,
+                    context.l10n.autoLockMinutes(1): 60,
+                    context.l10n.autoLockMinutesPlural(5): 300,
                   },
-          ),
-          ListTile(
-            leading: const Icon(Icons.timer_outlined),
-            title: Text(context.l10n.autoLock),
-            subtitle: Text(_autoLockLabel(context, s.autoLockSeconds)),
-            onTap: () async {
-              final v = await _pick<int>(
-                context,
-                title: context.l10n.autoLock,
-                options: {
-                  context.l10n.autoLockImmediately: 0,
-                  context.l10n.autoLockSeconds(30): 30,
-                  context.l10n.autoLockMinutes(1): 60,
-                  context.l10n.autoLockMinutesPlural(5): 300,
-                },
-                current: s.autoLockSeconds,
-              );
-              if (v != null) await notifier.setAutoLockSeconds(v);
-            },
-          ),
+                  current: s.autoLockSeconds,
+                );
+                if (v != null) await notifier.setAutoLockSeconds(v);
+              },
+            ),
+          ],
           SwitchListTile(
             secondary: Icon(
               privacyShield.capabilities.screenshotsBlocked
@@ -469,6 +483,48 @@ class SettingsScreen extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _toggleAppLock(
+    BuildContext context,
+    WidgetRef ref,
+    bool enabled,
+  ) async {
+    final settings = ref.read(settingsControllerProvider.notifier);
+    final lockNotifier = ref.read(lockControllerProvider.notifier);
+    if (!enabled) {
+      await settings.setAppLockEnabled(false);
+      lockNotifier.setLockEnabled(false);
+      return;
+    }
+
+    final hasCredential =
+        await ref.read(securityServiceProvider).hasCredential();
+    if (!context.mounted) return;
+    if (!hasCredential) {
+      final next = await _promptPattern(
+        context,
+        title: context.l10n.newPattern,
+        subtitle: context.l10n.connectAtLeast4Dots,
+      );
+      if (next == null || !context.mounted) return;
+      final confirm = await _promptPattern(
+        context,
+        title: context.l10n.confirmNewPattern,
+        subtitle: context.l10n.drawSamePatternAgain,
+      );
+      if (confirm == null || !context.mounted) return;
+      if (next != confirm) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.newPatternsDidNotMatch)),
+        );
+        return;
+      }
+      await lockNotifier.setupPattern(next, unlockNow: true);
+      if (!context.mounted) return;
+    }
+    await settings.setAppLockEnabled(true);
+    lockNotifier.setLockEnabled(true);
   }
 
   Future<void> _changePattern(BuildContext context, WidgetRef ref) async {

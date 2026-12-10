@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:privi/application/providers.dart';
 import 'package:privi/core/theme/app_theme.dart';
 import 'package:privi/data/db/database.dart';
+import 'package:privi/data/repositories/album_repository.dart';
 import 'package:privi/data/repositories/media_repository.dart';
 import 'package:privi/data/services/grid_thumbnail_service.dart';
 import 'package:privi/data/services/thumbnail_cache.dart';
@@ -43,6 +44,29 @@ class _DelayedDeleteRepository extends MediaRepository {
   Future<void> purgeMany(List<String> ids) => deletion.future;
 }
 
+class _FakeMoveAlbumRepository extends AlbumRepository {
+  _FakeMoveAlbumRepository(super.db, this._albums);
+
+  final List<Album> _albums;
+  String? movedSourceAlbumId;
+  String? movedTargetAlbumId;
+  List<String>? movedMediaIds;
+
+  @override
+  Future<List<Album>> listUserAlbums() async => _albums;
+
+  @override
+  Future<void> moveMediaToUserAlbum({
+    required String sourceAlbumId,
+    required String targetAlbumId,
+    required List<String> mediaIds,
+  }) async {
+    movedSourceAlbumId = sourceAlbumId;
+    movedTargetAlbumId = targetAlbumId;
+    movedMediaIds = List<String>.of(mediaIds);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -61,6 +85,7 @@ void main() {
     WidgetTester tester, {
     required String albumId,
     MediaRepository? mediaRepository,
+    AlbumRepository? albumRepository,
   }) async {
     SharedPreferences.setMockInitialValues({
       'media_kind_filter': 'video',
@@ -79,6 +104,8 @@ void main() {
           ),
           if (mediaRepository != null)
             mediaRepositoryProvider.overrideWithValue(mediaRepository),
+          if (albumRepository != null)
+            albumRepositoryProvider.overrideWithValue(albumRepository),
         ],
         child: MaterialApp(
           theme: AppTheme.dark,
@@ -145,5 +172,101 @@ void main() {
 
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.text('Deleted 1 forever'), findsOneWidget);
+  });
+
+  testWidgets('move to album sheet scrolls many albums without overflow',
+      (tester) async {
+    tester.view.physicalSize = const Size(600, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final database = AppDatabase.memory();
+    addTearDown(database.close);
+    final albums = List<Album>.generate(
+      30,
+      (index) {
+        final n = (index + 1).toString().padLeft(2, '0');
+        return Album(
+          id: 'album-$n',
+          name: 'Album $n',
+          isSystem: false,
+          createdAt: DateTime.utc(2026, 1, 1 + index),
+        );
+      },
+    );
+    final albumRepo = _FakeMoveAlbumRepository(database, albums);
+
+    await openMoreActions(
+      tester,
+      albumId: 'album-01',
+      albumRepository: albumRepo,
+    );
+    await tester.tap(find.text('Move to album'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    final listFinder = find.byKey(const ValueKey('move-to-album-list'));
+    expect(listFinder, findsOneWidget);
+    expect(find.text('Album 01'), findsNothing);
+
+    final scrollable = find.descendant(
+      of: listFinder,
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(
+      find.text('Album 30'),
+      300,
+      scrollable: scrollable,
+    );
+    await tester.tap(find.text('Album 30'));
+    await tester.pumpAndSettle();
+
+    expect(albumRepo.movedSourceAlbumId, 'album-01');
+    expect(albumRepo.movedTargetAlbumId, 'album-30');
+    expect(albumRepo.movedMediaIds, ['video-1']);
+  });
+
+  testWidgets('move to album sheet filters albums by search query',
+      (tester) async {
+    tester.view.physicalSize = const Size(600, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final database = AppDatabase.memory();
+    addTearDown(database.close);
+    final albums = List<Album>.generate(
+      20,
+      (index) {
+        final n = (index + 1).toString().padLeft(2, '0');
+        return Album(
+          id: 'album-$n',
+          name: 'Album $n',
+          isSystem: false,
+          createdAt: DateTime.utc(2026, 1, 1 + index),
+        );
+      },
+    );
+    final albumRepo = _FakeMoveAlbumRepository(database, albums);
+
+    await openMoreActions(
+      tester,
+      albumId: 'album-01',
+      albumRepository: albumRepo,
+    );
+    await tester.tap(find.text('Move to album'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const ValueKey('move-to-album-search')),
+      '18',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Album 18'));
+    await tester.pumpAndSettle();
+
+    expect(albumRepo.movedTargetAlbumId, 'album-18');
+    expect(albumRepo.movedMediaIds, ['video-1']);
   });
 }

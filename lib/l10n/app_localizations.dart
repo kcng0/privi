@@ -2535,6 +2535,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Advanced playback is unavailable on this player.'**
   String get videoAdvancedUnavailable;
+
+  /// No description provided for @appLock.
+  ///
+  /// In en, this message translates to:
+  /// **'App lock'**
+  String get appLock;
+
+  /// No description provided for @appLockSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Require pattern or biometric unlock when opening the app'**
+  String get appLockSubtitle;
 }
 
 class _AppLocalizationsDelegate

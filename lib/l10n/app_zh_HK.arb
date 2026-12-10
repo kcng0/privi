@@ -412,5 +412,7 @@
   "videoSetA": "目前位置設為 A",
   "videoSetB": "目前位置設為 B",
   "videoClearAb": "清除 A–B",
-  "videoAdvancedUnavailable": "目前播放器不支援進階播放功能。"
+  "videoAdvancedUnavailable": "目前播放器不支援進階播放功能。",
+  "appLock": "應用程式鎖",
+  "appLockSubtitle": "開啟應用程式時需要圖案或生物認證解鎖"
 }
