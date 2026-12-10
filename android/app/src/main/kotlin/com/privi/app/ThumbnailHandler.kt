@@ -1,6 +1,8 @@
 package com.privi.app
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.media.MediaMetadataRetriever
 import android.media.ThumbnailUtils
 import android.os.Build
@@ -11,44 +13,101 @@ import java.io.FileOutputStream
 
 /** Extracts video poster frames using the same platform API as the system gallery. */
 class ThumbnailHandler {
-    fun extractVideoFrame(path: String, timeUs: Long, maxSize: Int): ByteArray? {
+    fun extractVideoFrame(
+        path: String,
+        timeUs: Long,
+        maxSize: Int,
+        exact: Boolean = false,
+        rotationQuarterTurns: Int = 0,
+        quality: Int = 78,
+    ): ByteArray? {
         val src = File(path)
         if (!src.exists() || src.length() <= 0L) return null
         var retriever: MediaMetadataRetriever? = null
+        var frame: Bitmap? = null
+        var scaled: Bitmap? = null
+        var rotated: Bitmap? = null
         return try {
             retriever = MediaMetadataRetriever()
             retriever.setDataSource(path)
-            // Decode directly into a bounded preview instead of allocating a
-            // full-resolution frame on every drag update (API 27+).
-            val frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                retriever.getScaledFrameAtTime(
-                    timeUs,
-                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                    maxSize.coerceAtLeast(1),
-                    maxSize.coerceAtLeast(1),
-                )
-            } else {
-                retriever.getFrameAtTime(
-                    timeUs,
-                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                )
-            } ?: return null
-            val scaled = scaleDown(frame, maxSize.coerceAtLeast(1))
-            try {
-                val output = ByteArrayOutputStream()
-                if (!scaled.compress(Bitmap.CompressFormat.JPEG, 78, output)) {
-                    throw IllegalStateException("Could not encode preview frame")
-                }
-                output.toByteArray()
-            } finally {
-                if (scaled !== frame) scaled.recycle()
-                frame.recycle()
-            }
+            val bounded = maxSize.coerceAtLeast(1)
+            frame = decodeFrame(retriever, timeUs, bounded, exact) ?: return null
+            scaled = scaleDown(frame, bounded)
+            rotated = rotateBitmap(scaled, rotationQuarterTurns)
+            encodeJpeg(rotated, quality, "Could not encode preview frame")
         } catch (e: Exception) {
             android.util.Log.w("Privi", "videoFrameAtTime: $e")
             null
         } finally {
+            recycleDistinct(rotated, scaled, frame)
             try { retriever?.release() } catch (_: Exception) {}
+        }
+    }
+
+    fun rotateImageBytes(
+        bytes: ByteArray,
+        rotationQuarterTurns: Int,
+        quality: Int = 92,
+    ): ByteArray? {
+        if (bytes.isEmpty()) return null
+        var decoded: Bitmap? = null
+        var rotated: Bitmap? = null
+        return try {
+            decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+            rotated = rotateBitmap(decoded, rotationQuarterTurns)
+            encodeJpeg(rotated, quality, "Could not encode rotated frame")
+        } catch (e: Exception) {
+            android.util.Log.w("Privi", "rotateImageBytes: $e")
+            null
+        } finally {
+            recycleDistinct(rotated, decoded)
+        }
+    }
+
+    private fun decodeFrame(
+        retriever: MediaMetadataRetriever,
+        timeUs: Long,
+        maxSize: Int,
+        exact: Boolean,
+    ): Bitmap? {
+        if (exact) {
+            retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)?.let {
+                return it
+            }
+        }
+        val option = MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+        if (!exact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            retriever.getScaledFrameAtTime(timeUs, option, maxSize, maxSize)?.let {
+                return it
+            }
+        }
+        return retriever.getFrameAtTime(timeUs, option) ?: retriever.frameAtTime
+    }
+
+    private fun rotateBitmap(src: Bitmap, quarterTurns: Int): Bitmap {
+        val turns = ((quarterTurns % 4) + 4) % 4
+        if (turns == 0) return src
+        val matrix = Matrix().apply { postRotate(turns * 90f) }
+        return Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
+    }
+
+    private fun encodeJpeg(bitmap: Bitmap, quality: Int, errorMessage: String): ByteArray {
+        val output = ByteArrayOutputStream()
+        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(50, 100), output)) {
+            throw IllegalStateException(errorMessage)
+        }
+        return output.toByteArray()
+    }
+
+    private fun recycleDistinct(vararg bitmaps: Bitmap?) {
+        val seen = HashSet<Bitmap>()
+        for (bitmap in bitmaps) {
+            if (bitmap != null && seen.add(bitmap) && !bitmap.isRecycled) {
+                try {
+                    bitmap.recycle()
+                } catch (_: Exception) {
+                }
+            }
         }
     }
     /**

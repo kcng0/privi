@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +13,7 @@ import 'package:privi/application/player/picture_in_picture_controller.dart';
 import 'package:privi/application/providers.dart';
 import 'package:privi/application/settings/settings_controller.dart';
 import 'package:privi/data/db/database.dart';
+import 'package:privi/data/repositories/album_repository.dart';
 import 'package:privi/data/services/biometric_service.dart';
 import 'package:privi/data/services/security_service.dart';
 import 'package:privi/domain/enums.dart';
@@ -18,6 +21,7 @@ import 'package:privi/domain/models/album.dart';
 import 'package:privi/domain/models/album_group.dart';
 import 'package:privi/domain/models/album_view.dart';
 import 'package:privi/domain/models/group_view.dart';
+import 'package:privi/domain/models/media_item.dart';
 import 'package:privi/domain/models/shelf_entry.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -485,6 +489,230 @@ void main() {
 
     expect(find.text('false|5|zh_HK'), findsOneWidget);
   });
+
+  testWidgets('New album button creates an empty album visible on shelf',
+      (tester) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final database = AppDatabase.memory();
+    final repo = _InMemoryAlbumRepository(database);
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(preferences),
+        databaseProvider.overrideWithValue(database),
+        albumRepositoryProvider.overrideWithValue(repo),
+        albumMediaProvider.overrideWith(
+          (ref, albumId) => Stream.value(const <MediaItem>[]),
+        ),
+        securityServiceProvider.overrideWithValue(_FakeSecurity()),
+        biometricServiceProvider.overrideWithValue(_FakeBio()),
+        lockControllerProvider.overrideWith(_UnlockedLock.new),
+      ],
+    );
+    addTearDown(() async {
+      await repo.dispose();
+      container.dispose();
+      await database.close();
+    });
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const PrivateHeartApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('New album'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+    );
+
+    await tester.enterText(find.byType(TextField), '   ');
+    await tester.pump();
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+    );
+
+    await tester.enterText(find.byType(TextField), 'Vacation');
+    await tester.pump();
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNotNull,
+    );
+
+    await tester.tap(find.text('Create'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Album created'), findsOneWidget);
+    expect(find.text('Vacation'), findsOneWidget);
+
+    await tester.tap(find.text('Vacation'));
+    await tester.pumpAndSettle();
+    expect(find.text('No media yet'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('List'));
+    await tester.pumpAndSettle();
+    expect(find.text('New album'), findsOneWidget);
+    expect(find.text('Vacation'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.widgetWithText(ListTile, 'New album'),
+        matching: find.text('0 items'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.widgetWithText(ListTile, 'Vacation'),
+        matching: find.text('0 items'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('New vault album from Visible menu switches to Invisible shelf',
+      (tester) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final database = AppDatabase.memory();
+    final repo = _InMemoryAlbumRepository(database);
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(preferences),
+        databaseProvider.overrideWithValue(database),
+        albumRepositoryProvider.overrideWithValue(repo),
+        securityServiceProvider.overrideWithValue(_FakeSecurity()),
+        biometricServiceProvider.overrideWithValue(_FakeBio()),
+        lockControllerProvider.overrideWith(_UnlockedLock.new),
+        galleryPermissionProvider.overrideWith(
+          (ref) async => PermissionState.authorized,
+        ),
+        galleryFoldersProvider.overrideWith(
+          (ref) async => const [
+            GalleryFolder(id: 'camera', name: 'Camera', count: 2),
+          ],
+        ),
+      ],
+    );
+    addTearDown(() async {
+      await repo.dispose();
+      container.dispose();
+      await database.close();
+    });
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const PrivateHeartApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Visible'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 0);
+
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New vault album'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'Secret');
+    await tester.pump();
+    await tester.tap(find.text('Create'));
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 1);
+    expect(find.text('Album created'), findsOneWidget);
+    expect(find.text('Secret'), findsOneWidget);
+  });
+}
+
+class _InMemoryAlbumRepository extends AlbumRepository {
+  _InMemoryAlbumRepository(super.db) {
+    final now = DateTime.utc(2026, 1, 1);
+    _views.addAll([
+      AlbumView(
+        album: Album(
+          id: SystemAlbumIds.all,
+          name: 'All Media',
+          isSystem: true,
+          createdAt: now,
+          systemKind: SystemAlbumKind.all,
+        ),
+        count: 0,
+      ),
+      AlbumView(
+        album: Album(
+          id: SystemAlbumIds.favorites,
+          name: 'Favorites',
+          isSystem: true,
+          createdAt: now,
+          systemKind: SystemAlbumKind.favorites,
+        ),
+        count: 0,
+      ),
+      AlbumView(
+        album: Album(
+          id: SystemAlbumIds.recycle,
+          name: 'Recycle Bin',
+          isSystem: true,
+          createdAt: now,
+          systemKind: SystemAlbumKind.recycle,
+        ),
+        count: 0,
+      ),
+    ]);
+  }
+
+  final _views = <AlbumView>[];
+  final _controller = StreamController<List<AlbumView>>.broadcast();
+  var _seq = 0;
+
+  @override
+  Stream<List<AlbumView>> watchAlbumViewsReactive({bool? isVideo}) {
+    return Stream.multi((controller) {
+      controller.add(List.unmodifiable(_views));
+      final sub = _controller.stream.listen(controller.add);
+      controller.onCancel = sub.cancel;
+    });
+  }
+
+  @override
+  Future<Album> createUserAlbum(String name) async {
+    final trimmed = name.trim();
+    final id = 'user-${++_seq}';
+    final album = Album(
+      id: id,
+      name: trimmed,
+      isSystem: false,
+      createdAt: DateTime.utc(2026, 1, 1 + _seq),
+    );
+    _views.add(AlbumView(album: album, count: 0, totalCount: 0));
+    _controller.add(List.unmodifiable(_views));
+    return album;
+  }
+
+  Future<void> dispose() => _controller.close();
 }
 
 class _UnlockedLock extends LockController {

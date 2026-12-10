@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +11,7 @@ import 'package:privi/data/services/playback_display_service.dart';
 import 'package:privi/domain/models/video_playback_settings.dart';
 import 'package:privi/l10n/app_localizations.dart';
 import 'package:privi/presentation/common/heart_rating_bar.dart';
+import 'package:privi/presentation/common/zoomable_media_image.dart';
 import 'package:privi/presentation/player/video_player_controls.dart';
 import 'package:privi/presentation/player/video_player_surface.dart';
 import 'package:video_player/video_player.dart';
@@ -1187,7 +1189,7 @@ void main() {
     expect(find.byIcon(Icons.skip_previous), findsOneWidget);
     expect(find.byIcon(Icons.pause_circle), findsOneWidget);
     expect(find.byIcon(Icons.skip_next), findsOneWidget);
-    expect(find.byIcon(Icons.screen_rotation), findsOneWidget);
+    expect(find.byIcon(Icons.rotate_right), findsOneWidget);
     expect(find.byIcon(Icons.fit_screen), findsOneWidget);
     expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -1659,5 +1661,145 @@ void main() {
       ),
       isNull,
     );
+  });
+
+  testWidgets(
+      'viewport quarterTurns rotates 90 degrees without remounting VideoPlayer',
+      (tester) async {
+    final controller = VideoPlayerController.networkUrl(
+      Uri.parse('https://example.com/video.mp4'),
+    );
+    addTearDown(controller.dispose);
+    controller.value = const VideoPlayerValue(
+      duration: Duration(seconds: 10),
+      size: Size(1920, 1080),
+      isInitialized: true,
+    );
+
+    Widget buildWithTurns(int turns, VideoFitMode fit) => MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(devicePixelRatio: 1),
+            child: Center(
+              child: SizedBox(
+                width: 320,
+                height: 480,
+                child: VideoViewport(
+                  controller: controller,
+                  fitMode: fit,
+                  quarterTurns: turns,
+                ),
+              ),
+            ),
+          ),
+        );
+
+    await tester.pumpWidget(buildWithTurns(0, VideoFitMode.bestFit));
+    final mountedVideo = tester.element(find.byType(VideoPlayer));
+    expect(
+      tester.getSize(find.byKey(const Key('video-display-rect'))),
+      const Size(320, 180),
+    );
+    expect(
+      tester
+          .widget<RotatedBox>(find.byKey(const Key('video-rotated-box')))
+          .quarterTurns,
+      0,
+    );
+
+    await tester.pumpWidget(buildWithTurns(1, VideoFitMode.bestFit));
+    expect(tester.element(find.byType(VideoPlayer)), same(mountedVideo));
+    expect(
+      tester.getSize(find.byKey(const Key('video-display-rect'))),
+      const Size(270, 480),
+    );
+    expect(
+      tester
+          .widget<RotatedBox>(find.byKey(const Key('video-rotated-box')))
+          .quarterTurns,
+      1,
+    );
+
+    await tester.pumpWidget(buildWithTurns(2, VideoFitMode.bestFit));
+    expect(tester.element(find.byType(VideoPlayer)), same(mountedVideo));
+    expect(
+      tester.getSize(find.byKey(const Key('video-display-rect'))),
+      const Size(320, 180),
+    );
+    expect(
+      tester
+          .widget<RotatedBox>(find.byKey(const Key('video-rotated-box')))
+          .quarterTurns,
+      2,
+    );
+
+    await tester.pumpWidget(buildWithTurns(3, VideoFitMode.fill));
+    expect(tester.element(find.byType(VideoPlayer)), same(mountedVideo));
+    expect(
+      tester.getSize(find.byKey(const Key('video-display-rect'))),
+      const Size(320, 480),
+    );
+  });
+
+  testWidgets('ZoomableMediaImage applies quarterTurns via RotatedBox',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ZoomableMediaImage(
+          file: File('missing.jpg'),
+          quarterTurns: 3,
+        ),
+      ),
+    );
+    expect(
+      tester
+          .widget<RotatedBox>(find.byKey(const Key('media-rotated-box')))
+          .quarterTurns,
+      3,
+    );
+  });
+
+  testWidgets('settings sheet triggers set current frame as cover and closes',
+      (tester) async {
+    final pending = Completer<bool>();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: FilledButton(
+                onPressed: () => showVideoSettingsSheet(
+                  context,
+                  seekSeconds: 3,
+                  onSeekSecondsChanged: (_) {},
+                  dragSeekSeconds: 600,
+                  onDragSeekSecondsChanged: (_) {},
+                  playbackSpeed: 1,
+                  onPlaybackSpeedChanged: (_) async {},
+                  muted: false,
+                  onMutedChanged: (_) {},
+                  onSetCurrentFrameAsCover: () => pending.future,
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Use current frame as album cover'), findsOneWidget);
+    await tester.tap(find.text('Use current frame as album cover'));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    pending.complete(true);
+    await tester.pumpAndSettle();
+    expect(find.text('Use current frame as album cover'), findsNothing);
   });
 }

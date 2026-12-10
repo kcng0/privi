@@ -188,6 +188,23 @@ class MainActivity : FlutterFragmentActivity() {
                                     path,
                                     timeUs,
                                     call.argument<Int>("maxSize") ?: 220,
+                                    call.argument<Boolean>("exact") ?: false,
+                                    call.argument<Int>("rotationQuarterTurns") ?: 0,
+                                    call.argument<Int>("quality") ?: 78,
+                                )
+                            }
+                        }
+                    }
+                    "rotateImageBytes" -> {
+                        val bytes = call.argument<ByteArray>("bytes")
+                        if (bytes == null || bytes.isEmpty()) {
+                            result.success(null)
+                        } else {
+                            runIo(result) {
+                                thumbnails.rotateImageBytes(
+                                    bytes,
+                                    call.argument<Int>("rotationQuarterTurns") ?: 0,
+                                    call.argument<Int>("quality") ?: 92,
                                 )
                             }
                         }

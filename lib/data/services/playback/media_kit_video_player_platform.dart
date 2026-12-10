@@ -415,6 +415,16 @@ class MediaKitVideoPlayerPlatform extends VideoPlayerPlatform {
   @override
   Future<void> setAllowBackgroundPlayback(bool allowBackgroundPlayback) async {}
 
+  Future<Uint8List?> captureFrame(int playerId) async {
+    final slot = _players[playerId];
+    if (slot == null) return null;
+    try {
+      return await slot.player.screenshot(format: 'image/jpeg');
+    } catch (_) {
+      return null;
+    }
+  }
+
   Player _player(int playerId) {
     final slot = _players[playerId];
     if (slot == null) {

@@ -119,6 +119,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get newVaultAlbum => '新建私密相册';
 
   @override
+  String get newAlbumCreated => '相册已创建';
+
+  @override
   String get albumNameHint => '相册名称';
 
   @override
@@ -1341,6 +1344,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get videoAdvancedUnavailable => '当前播放器不支持高级播放功能。';
+
+  @override
+  String get rotateClockwise => '顺时针旋转 90°';
+
+  @override
+  String get setCurrentFrameAsCover => '将当前画面设为相册封面';
+
+  @override
+  String get chooseCoverAlbum => '选择要设置封面的相册';
+
+  @override
+  String get couldNotCaptureFrame => '无法截取当前视频画面';
 }
 
 /// The translations for Chinese, as used in China (`zh_CN`).
@@ -1458,6 +1473,9 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
   String get newVaultAlbum => '新建私密相册';
 
   @override
+  String get newAlbumCreated => '相册已创建';
+
+  @override
   String get albumNameHint => '相册名称';
 
   @override
@@ -2680,6 +2698,18 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
 
   @override
   String get videoAdvancedUnavailable => '当前播放器不支持高级播放功能。';
+
+  @override
+  String get rotateClockwise => '顺时针旋转 90°';
+
+  @override
+  String get setCurrentFrameAsCover => '将当前画面设为相册封面';
+
+  @override
+  String get chooseCoverAlbum => '选择要设置封面的相册';
+
+  @override
+  String get couldNotCaptureFrame => '无法截取当前视频画面';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -2795,6 +2825,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get newVaultAlbum => '新增私密相簿';
+
+  @override
+  String get newAlbumCreated => '相簿已建立';
 
   @override
   String get albumNameHint => '相簿名稱';
@@ -4019,4 +4052,16 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get videoAdvancedUnavailable => '目前播放器不支援進階播放功能。';
+
+  @override
+  String get rotateClockwise => '順時針旋轉 90°';
+
+  @override
+  String get setCurrentFrameAsCover => '將目前畫面設為相簿封面';
+
+  @override
+  String get chooseCoverAlbum => '選擇要設定封面的相簿';
+
+  @override
+  String get couldNotCaptureFrame => '無法擷取目前影片畫面';
 }

@@ -37,6 +37,7 @@ import '../data/services/security_service.dart';
 import '../data/services/thumbnail_cache.dart';
 import '../data/services/vault_backup_service.dart';
 import '../data/services/vault_storage_service.dart';
+import '../data/services/video_frame_service.dart';
 import '../domain/enums.dart';
 import '../domain/models/album_view.dart';
 import '../domain/models/group_view.dart';
@@ -44,6 +45,7 @@ import '../domain/models/media_item.dart';
 import '../domain/models/shelf_entry.dart';
 import 'gallery/gallery_controller.dart';
 import 'media/album_list_preferences.dart';
+import 'media/video_cover_service.dart';
 import 'platform/privacy_shield.dart';
 import 'platform/share_source_stager.dart';
 import 'platform/vault_access.dart';
@@ -198,6 +200,18 @@ final albumRepositoryProvider = Provider<AlbumRepository>((ref) {
   return AlbumRepository(ref.watch(databaseProvider));
 });
 
+final videoFrameServiceProvider = Provider<VideoFrameService>((ref) {
+  return VideoFrameService();
+});
+
+final videoCoverServiceProvider = Provider<VideoCoverService>((ref) {
+  return VideoCoverService(
+    storage: ref.watch(vaultStorageProvider),
+    media: ref.watch(mediaRepositoryProvider),
+    albums: ref.watch(albumRepositoryProvider),
+  );
+});
+
 final vaultWorkflowProvider = Provider<VaultWorkflow>((ref) {
   final storage = ref.watch(vaultStorageProvider);
   final media = ref.watch(mediaRepositoryProvider);
@@ -303,13 +317,16 @@ final albumShelfProvider = Provider<AsyncValue<AlbumShelf>>((ref) {
         cover: cover,
       );
       groupViews.add(groupView);
-      if (members.isEmpty || totalCount > 0) visibleGroupViews.add(groupView);
+      final hasEmptyMember = members.any((member) => member.totalCount == 0);
+      if (members.isEmpty || totalCount > 0 || hasEmptyMember) {
+        visibleGroupViews.add(groupView);
+      }
     }
     final entries = <ShelfEntry>[];
     for (final view in views) {
       if (!view.album.isSystem &&
           view.album.groupId == null &&
-          view.count > 0) {
+          (view.count > 0 || view.totalCount == 0)) {
         entries.add(AlbumEntry(view));
       }
     }

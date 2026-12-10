@@ -119,6 +119,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get newVaultAlbum => 'New vault album';
 
   @override
+  String get newAlbumCreated => 'Album created';
+
+  @override
   String get albumNameHint => 'Album name';
 
   @override
@@ -1370,4 +1373,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get videoAdvancedUnavailable =>
       'Advanced playback is unavailable on this player.';
+
+  @override
+  String get rotateClockwise => 'Rotate 90°';
+
+  @override
+  String get setCurrentFrameAsCover => 'Use current frame as album cover';
+
+  @override
+  String get chooseCoverAlbum => 'Choose album for cover';
+
+  @override
+  String get couldNotCaptureFrame => 'Could not capture the current frame';
 }

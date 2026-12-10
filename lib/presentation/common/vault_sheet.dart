@@ -14,6 +14,7 @@ Future<T?> showVaultSheet<T>(
     context: context,
     showDragHandle: showDragHandle,
     isScrollControlled: isScrollControlled,
+    useSafeArea: true,
     backgroundColor: context.vaultColors.chrome,
     shape: shape,
     builder: builder,
