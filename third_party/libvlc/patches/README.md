@@ -57,6 +57,23 @@ existing positive frame-step counts remain intact. MediaCodec flush waits for
 its output thread, and software decoders submit from the decoder thread. This
 is not a claim that every optional codec implements a synchronous output flush.
 
+`0007` starts a video decoder in the input's pause state. Android disables the
+video track when its surface is lost and selects it again when the surface
+returns, which can happen while paused. Upstream leaves that new decoder
+running (see the FIXME in input_DecoderChangePause), so it decodes the whole
+buffer and the output drops every picture as late. Whether the first picture
+was shown depended on thread timing. A requested or reinitialised vout also
+starts running, so it now receives the decoder's pause as well; otherwise the
+single paused-seek frame from `0006` could be dropped. Subtitle and audio
+decoders keep the upstream behavior.
+
+`0008` bounds the MediaCodec output thread's wait to 100 ms. Upstream drops the
+decoder lock and then waits without a limit. A flush that completes between
+those two steps can not wake the wait, while the flushing thread waits for the
+output thread to acknowledge, so closing or seeking a player can hang forever.
+The one hang seen without added delays followed a pause and a lost surface.
+Delaying each output wait by 40 ms makes the old SDK hang within two closes.
+
 Local checks use the actual patched functions with external Python integer
 oracles, comparison against the official legacy selection implementation and
 temporary C/UBSan probes. The arithmetic helper compiles for Android armv7,

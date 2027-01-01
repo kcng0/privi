@@ -1,0 +1,44 @@
+--- a/src/input/decoder.c
++++ b/src/input/decoder.c
+@@ -537,6 +537,13 @@
+         p_owner->fmt.video.i_chroma = p_dec->fmt_out.i_codec;
+         vlc_mutex_unlock( &p_owner->lock );
+ 
++        /* A requested vout always starts running. Keep the lock until the
++         * pause is applied, so that a concurrent resume is applied after it. */
++        vlc_fifo_Lock( p_owner->p_fifo );
++        if( p_vout != NULL && p_owner->paused )
++            vout_ChangePause( p_vout, true, p_owner->pause_date );
++        vlc_fifo_Unlock( p_owner->p_fifo );
++
+         if( p_owner->p_input != NULL )
+             input_SendEventVout( p_owner->p_input );
+         if( p_vout == NULL )
+--- a/src/input/es_out.c
++++ b/src/input/es_out.c
+@@ -1684,6 +1684,12 @@
+         if( p_sys->b_buffering )
+             input_DecoderStartWait( p_es->p_dec );
+ 
++        /* A video track can be selected again while the input is paused, for
++         * example when its surface returns. A running decoder would drop the
++         * whole buffer as late, so it must start in the input's pause state. */
++        if( p_sys->b_paused && p_es->fmt.i_cat == VIDEO_ES )
++            input_DecoderChangePause( p_es->p_dec, true, p_sys->i_pause_date );
++
+         if( !p_es->p_master && p_sys->p_sout_record )
+         {
+             p_es->p_dec_record = input_DecoderNew( p_input, &p_es->fmt, p_es->p_pgrm->p_clock, p_sys->p_sout_record );
+--- a/src/video_output/video_output.c
++++ b/src/video_output/video_output.c
+@@ -1289,7 +1289,9 @@
+ 
+ static void ThreadChangePause(vout_thread_t *vout, bool is_paused, vlc_tick_t date)
+ {
+-    assert(!vout->p->pause.is_on || !is_paused);
++    /* The decoder thread and a new output format can both report one pause. */
++    if (vout->p->pause.is_on && is_paused)
++        return;
+ 
+     if (vout->p->pause.is_on) {
+         const vlc_tick_t duration = date - vout->p->pause.date;
