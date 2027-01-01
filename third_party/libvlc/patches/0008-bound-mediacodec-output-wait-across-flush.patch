@@ -1,0 +1,38 @@
+--- a/modules/codec/omxil/mediacodec.c
++++ b/modules/codec/omxil/mediacodec.c
+@@ -49,6 +49,9 @@
+ 
+ #define BLOCK_FLAG_CSD (0x01 << BLOCK_FLAG_PRIVATE_SHIFT)
+ 
++/* Longest wait for an output buffer before checking for a flush, in us */
++#define OUT_THREAD_TIMEOUT INT64_C(100000)
++
+ #define DECODE_FLAG_RESTART (0x01)
+ #define DECODE_FLAG_DRAIN (0x02)
+ /**
+@@ -1300,8 +1303,10 @@ static void *OutThread(void *data)
+         vlc_mutex_unlock(&p_sys->lock);
+ 
+         /* Wait for an output buffer. This function returns when a new output
+-         * is available or if output is flushed. */
+-        i_index = p_sys->api.dequeue_out(&p_sys->api, -1);
++         * is available or if output is flushed. The wait is bounded, because
++         * a flush that completes before this call can not wake it up: the
++         * flushing thread would then wait for this thread forever. */
++        i_index = p_sys->api.dequeue_out(&p_sys->api, OUT_THREAD_TIMEOUT);
+ 
+         vlc_mutex_lock(&p_sys->lock);
+ 
+@@ -1359,6 +1364,12 @@ static void *OutThread(void *data)
+                 break;
+             }
+         }
++        else if (i_index == MC_API_INFO_TRYAGAIN)
++        {
++            /* No output yet: check for a flush, then wait again */
++            vlc_restorecancel(canc);
++            continue;
++        }
+         else
+         {
+             vlc_restorecancel(canc);

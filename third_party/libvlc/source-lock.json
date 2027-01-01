@@ -82,6 +82,10 @@
     {
       "path": "third_party/libvlc/patches/0007-start-paused-video-decoder-and-output-paused.patch",
       "sha256": "2a29cb06a7ccd1f6ee3742da99d8bdf5674343d26856d5977def39a6621e1a54"
+    },
+    {
+      "path": "third_party/libvlc/patches/0008-bound-mediacodec-output-wait-across-flush.patch",
+      "sha256": "c8e0df7f497a0e55b8b6133419071813b653d231d8b4e306cd337f2a57fe8be2"
     }
   ]
 }

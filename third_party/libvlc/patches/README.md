@@ -67,6 +67,13 @@ starts running, so it now receives the decoder's pause as well; otherwise the
 single paused-seek frame from `0006` could be dropped. Subtitle and audio
 decoders keep the upstream behavior.
 
+`0008` bounds the MediaCodec output thread's wait to 100 ms. Upstream drops the
+decoder lock and then waits without a limit. A flush that completes between
+those two steps can not wake the wait, while the flushing thread waits for the
+output thread to acknowledge, so closing or seeking a player can hang forever.
+A paused player is the most exposed: its output thread is blocked on a full
+picture pool and is woken by the close itself, right before the flush.
+
 Local checks use the actual patched functions with external Python integer
 oracles, comparison against the official legacy selection implementation and
 temporary C/UBSan probes. The arithmetic helper compiles for Android armv7,
