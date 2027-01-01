@@ -558,6 +558,18 @@ def is_motion(fraction, cells):
     return fraction >= .005 and cells >= 3
 
 
+def seconds_until_picture_moves(frames, video_bounds):
+    """Time the burned-in frame clock, which the player controls never cover."""
+    left, top, right, bottom = video_bounds
+    clock = (left + 4, top + 4, left + (right - left) // 2, top + (bottom - top) // 10)
+    first = frames[0][1].crop(clock)
+    for _, image, before, _ in frames[1:]:
+        fraction, _ = changed_content(first, image.crop(clock), (0, 0, *first.size))
+        if fraction >= .005:
+            return round(float(before) - float(frames[0][2]), 2)
+    return None
+
+
 def resample_motion(name, previous, viewport, bounds, roi):
     """Separate a frozen surface from two samples of the same looped frame.
 
@@ -1005,9 +1017,22 @@ class ReleaseSmoke:
             raise TimeoutError("Transient control snapshot exceeded its 3s freshness window; no input sent")
         adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
         finished = time.monotonic()
-        self.immediate_png("tap-" + re.sub(r"[^A-Za-z0-9_.-]+", "-", label), started, finished)
+        if label == "Play":
+            self.picture_resumes()
+        else:
+            self.immediate_png("tap-" + re.sub(r"[^A-Za-z0-9_.-]+", "-", label), started, finished)
         self.note("snapshot-node-tap", label=label, bounds=[left, top, right, bottom],
                   tap_started_monotonic=started, tap_finished_monotonic=finished, **timing)
+
+    def picture_resumes(self):
+        """A working clock or sound after Play does not prove a moving picture."""
+        self.sequence += 1
+        frames = capture_burst(f"release-ui-{self.sequence:03d}-tap-Play", count=8)
+        moved = seconds_until_picture_moves(frames, self.last_video)
+        self.note("picture-after-play", seconds_until_moving=moved,
+                  guest_uptime_seconds=[[before, after] for _, _, before, after in frames])
+        if moved is None:
+            raise AssertionError("The restored picture stayed frozen after Play")
 
     def ui(self, label):
         self.sequence += 1
