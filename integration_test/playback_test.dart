@@ -1962,6 +1962,14 @@ void main() {
             greaterThanOrEqualTo(4),
             reason: 'Play after a restored paused picture froze the video',
           );
+          // A decoder that keeps running while paused drops its whole buffer,
+          // about 40 pictures, even when the first one happens to be shown.
+          expect(
+            int.parse(resumed['lost-pictures']!) -
+                int.parse(paused['lost-pictures']!),
+            lessThan(15),
+            reason: 'The new decoder did not start paused',
+          );
           await Future<void>.delayed(const Duration(milliseconds: 800));
           if (find.byTooltip('Player settings').evaluate().isNotEmpty) {
             await toggleControls(false);
