@@ -235,6 +235,14 @@ no recovery seek was submitted. A seek command has no completion result: its
 Java return is a position query, never an acceptance check. The original start
 deadline and real playback failure events still apply. Actual frame recovery
 remains an acceptance requirement.
+A paused player submits the same seek once its surface returns, so the paused
+picture is visible before Play. It keeps the request: the replacement decoder
+runs on while paused and drops its buffered pictures as late, so Play must seek
+again. Clearing the request early freezes the picture while sound continues.
+If the surface returns within about 1.5 seconds of the pause, those pictures
+are not late yet and may move briefly; Play still seeks to the right position.
+The seek must follow attachViews(): the SDK calls onSurfacesCreated before it
+enables the video track, and a seek in between leaves the viewport empty.
 Android explicitly uses the fixed Flutter version's supported Skia UI renderer.
 Its Impeller GLES teardown can leave a context current on the former merged
 thread after a PiP ImageReader is abandoned on screen-off. This is a UI renderer
@@ -373,9 +381,10 @@ reuse this startup allowance.
 Transient release controls use a temporary testOnly instrumentation APK targeting
 only its own random package. Public UiAutomation reads actual accessibility
 nodes without an idle wait or Display.getSize clipping; Privi is neither changed
-nor an instrumentation target. A single real blank tap is followed immediately
-by a strict PNG capture; this independent presentation check requires actual
-image review, not just a visible accessibility node. A separate hide/reveal
+nor an instrumentation target. A single real blank tap is followed by a fast raw
+display burst. The controls must appear in real pixels before their auto-hide,
+not just as a visible accessibility node; the first such frame is kept for image
+review. The held 2x badge uses the same burst. A separate hide/reveal
 operation obtains fresh PiP/Play bounds without a pre-click PNG, then sends one
 ordinary tap and captures afterward. Snapshots older than the original 3s
 visibility budget are rejected without input. Holding a tooltip button while

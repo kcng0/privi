@@ -268,6 +268,7 @@ void main() {
     try {
       for (final name in [
         'portrait.mp4',
+        'portrait-long.mp4',
         'landscape.mp4',
         'rotated.mp4',
         'rotated270.mp4',
@@ -1257,13 +1258,13 @@ void main() {
 
       final item = MediaItem(
         id: 'synthetic-pip-video',
-        privatePath: files['portrait.mp4']!.path,
+        privatePath: files['portrait-long.mp4']!.path,
         originalName: 'Portrait playback sample',
         mimeType: 'video/mp4',
         isVideo: true,
         rating: 0,
         dateAdded: DateTime(2026),
-        sizeBytes: await files['portrait.mp4']!.length(),
+        sizeBytes: await files['portrait-long.mp4']!.length(),
       );
 
       Future<void> waitFor(bool Function() condition, String message) async {
@@ -1327,7 +1328,10 @@ void main() {
         await tester.pump();
         await tester.tap(find.byTooltip('Close'));
         await tester.pump(const Duration(milliseconds: 300));
-        expect(find.text('Loop video'), findsNothing);
+        await waitFor(
+          () => find.text('Loop video').evaluate().isEmpty,
+          'Close must dismiss the settings panel',
+        );
         expect(controller.value.isLooping, isTrue);
         await controller.seekTo(Duration.zero);
         await controller.play();
@@ -1823,6 +1827,7 @@ void main() {
             'PiP entry requires a focused foreground Activity',
           );
           debugPrint('PiP entry lifecycle: ${binding.lifecycleState}');
+          await controller.seekTo(Duration.zero);
           expect(
             await pip.playIfAllowed(controller: controller, mediaId: item.id),
             isTrue,
@@ -1924,9 +1929,38 @@ void main() {
             () => pip.canPlay(controller: controller, mediaId: item.id),
             'Unlocked retained route must regain playback ownership',
           );
+          // Leaving PiP pauses and rebuilds the surface. The paused picture
+          // must return before Play; otherwise the old lock frame shows through.
+          await Future<void>.delayed(const Duration(milliseconds: 1500));
+          expect(controller.value.isPlaying, isFalse);
+          final paused =
+              await diagnostics('paused-after-${action.toLowerCase()}');
+          final pausedAt = (await controller.position)!;
+          await screenshot(
+            tester,
+            'paused-after-${action.toLowerCase()}',
+            aspect: 180 / 320,
+            uiWitness: rootUiWitness(),
+          );
           expect(
             await pip.playIfAllowed(controller: controller, mediaId: item.id),
             isTrue,
+          );
+          // Sound alone can advance the clock. Play must also show new pictures.
+          final resumeWatch = Stopwatch()..start();
+          while ((await controller.position)! - pausedAt <
+              const Duration(milliseconds: 600)) {
+            expect(resumeWatch.elapsed, lessThan(const Duration(seconds: 8)));
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+          }
+          final resumed =
+              await diagnostics('resumed-after-${action.toLowerCase()}');
+          expect(resumed['input-reopen-count'], paused['input-reopen-count']);
+          expect(
+            int.parse(resumed['displayed-pictures']!) -
+                int.parse(paused['displayed-pictures']!),
+            greaterThanOrEqualTo(4),
+            reason: 'Play after a restored paused picture froze the video',
           );
           await Future<void>.delayed(const Duration(milliseconds: 800));
           if (find.byTooltip('Player settings').evaluate().isNotEmpty) {

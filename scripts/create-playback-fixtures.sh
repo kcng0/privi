@@ -11,6 +11,12 @@ ffmpeg -hide_banner -loglevel error -y -f lavfi \
   -map 0:v -map 1:a -map 2:a -c:v libx264 -threads 2 -preset ultrafast \
   -pix_fmt yuv420p -c:a aac -metadata:s:a:0 language=eng \
   -metadata:s:a:1 language=zho -movflags +faststart "$fixture_dir/portrait.mp4"
+# Long enough that PiP steps never reach a loop, which resets picture counters.
+ffmpeg -hide_banner -loglevel error -y -f lavfi \
+  -i 'testsrc2=size=180x320:rate=24:duration=60' \
+  -f lavfi -i 'sine=frequency=440:duration=60' \
+  -c:v libx264 -threads 2 -preset medium -crf 28 -pix_fmt yuv420p \
+  -c:a aac -b:a 32k -movflags +faststart "$fixture_dir/portrait-long.mp4"
 ffmpeg -hide_banner -loglevel error -y -f lavfi \
   -i 'testsrc2=size=320x180:rate=24:duration=3' \
   -c:v libx264 -threads 2 -preset ultrafast -pix_fmt yuv420p \
