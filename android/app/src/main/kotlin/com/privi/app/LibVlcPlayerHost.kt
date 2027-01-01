@@ -1053,8 +1053,17 @@ class LibVlcPlayerHost(
         }
     }
 
-    /** Returns false when a newer owner/seek must settle before this startup can continue. */
-    private fun reprimeVideoBeforePlay(entry: Entry, player: MediaPlayer, view: LibVlcVideoView, start: PlaybackStart): Boolean {
+    /**
+     * Redraws the current position after a surface loss. Returns false when a
+     * newer owner or seek must settle before the caller can continue.
+     */
+    private fun reprimeVideo(
+        entry: Entry,
+        player: MediaPlayer,
+        generation: Long,
+        isOwnerCurrent: () -> Boolean,
+        onNewSeek: () -> Unit,
+    ): Boolean {
         val request = entry.videoReprime.get() ?: return true
         if (request.inputEpoch != entry.inputEpoch) {
             entry.videoReprime.compareAndSet(request, null)
@@ -1062,12 +1071,12 @@ class LibVlcPlayerHost(
         }
         if (request.skipped) return true
         val seek = entry.latestUserSeek
-        fun current(): Boolean = isCurrentStart(entry, player, view, start) &&
+        fun current(): Boolean = isOwnerCurrent() &&
             entry.inputEpoch == request.inputEpoch && entry.videoReprime.get() === request
         fun unchanged(): Boolean {
             if (!current()) return false
             if (entry.latestUserSeek === seek) return true
-            resumeStartAfterNewSeek(entry, player, view, start)
+            onNewSeek()
             return false
         }
         if (!unchanged()) return false
@@ -1105,15 +1114,46 @@ class LibVlcPlayerHost(
         entry.videoReprimeOutcome = "seek-submitted"
         main.post {
             if (!entry.disposed && entry.player === player && entry.inputEpoch == request.inputEpoch &&
-                entry.surfaceGeneration == start.generation && entry.latestUserSeek === seek &&
+                entry.surfaceGeneration == generation && entry.latestUserSeek === seek &&
                 entry.pendingPosition == target) entry.pendingPosition = null
         }
         trace(entry, "video-reprime-seek-submitted")
-        return isCurrentStart(entry, player, view, start)
+        return isOwnerCurrent()
+    }
+
+    /**
+     * A paused player feeds no pictures to a rebuilt surface. Without this seek
+     * the viewport stays empty and shows whatever Flutter last drew behind it.
+     */
+    private fun restorePausedPicture(entry: Entry) {
+        if (entry.videoReprime.get()?.skipped != false || entry.nativeEnded) return
+        val player = entry.player ?: return
+        val view = entry.activeView ?: return
+        val generation = entry.surfaceGeneration
+        fun current(): Boolean = !closed && !entry.disposed && entry.failure == null && entry.player === player &&
+            entry.activeView === view && entry.attachedView === view && entry.allowed && !entry.wantsPlay &&
+            !entry.nativeEnded && entry.viewportAttached && entry.surfacesReady && entry.surfaceGeneration == generation
+        if (!current()) return
+        queueNative(entry.id, "paused-video-reprime") {
+            try {
+                // A Play that arrives first leaves the request to its own startup.
+                if (current()) reprimeVideo(entry, player, generation,
+                    isOwnerCurrent = ::current, onNewSeek = { main.post { maybePlay(entry) } })
+            } catch (error: Exception) {
+                main.post {
+                    if (current()) advancedError(entry,
+                        "LibVLC could not restore the paused picture (${error.javaClass.simpleName})")
+                }
+            }
+        }
     }
 
     private fun maybePlay(entry: Entry) {
-        if (entry.disposed || entry.failure != null || !entry.allowed || !entry.wantsPlay || entry.initialized == null) return
+        if (!entry.wantsPlay) {
+            restorePausedPicture(entry)
+            return
+        }
+        if (entry.disposed || entry.failure != null || !entry.allowed || entry.initialized == null) return
         val view = entry.activeView ?: return
         if (!view.presentable) {
             // Cold hybrid composition can hide its parent before any player or
@@ -1180,7 +1220,10 @@ class LibVlcPlayerHost(
                     // pause, revocation, or surface handoff during that work
                     // must still prevent this queued play from starting.
                     if (!isCurrentStart(entry, player, view, start)) return@queueNative
-                    if (!reprimeVideoBeforePlay(entry, player, view, start)) return@queueNative
+                    val videoReady = reprimeVideo(entry, player, generation,
+                        isOwnerCurrent = { isCurrentStart(entry, player, view, start) },
+                        onNewSeek = { resumeStartAfterNewSeek(entry, player, view, start) })
+                    if (!videoReady) return@queueNative
                     if (!isCurrentStart(entry, player, view, start)) return@queueNative
                     trace(entry, "native-play")
                     nativeStage("play-native")
