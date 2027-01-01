@@ -239,6 +239,10 @@ A paused player submits the same seek once its surface returns, so the paused
 picture is visible before Play. It keeps the request: the replacement decoder
 runs on while paused and drops its buffered pictures as late, so Play must seek
 again. Clearing the request early freezes the picture while sound continues.
+If the surface returns within about 1.5 seconds of the pause, those pictures
+are not late yet and may move briefly; Play still seeks to the right position.
+The seek must follow attachViews(): the SDK calls onSurfacesCreated before it
+enables the video track, and a seek in between leaves the viewport empty.
 Android explicitly uses the fixed Flutter version's supported Skia UI renderer.
 Its Impeller GLES teardown can leave a context current on the former merged
 thread after a PiP ImageReader is abandoned on screen-off. This is a UI renderer
