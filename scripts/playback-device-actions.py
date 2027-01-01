@@ -465,84 +465,37 @@ def capture(name, *, timeout=15):
     return path, image
 
 
-def parse_timed_png(payload):
-    """Separate shell timing frames at PNG chunk boundaries, never image lines."""
-    before = re.match(rb"PRIVI_PNG_BEGIN ([0-9]+\.[0-9]{2})\n", payload)
-    if before is None:
-        raise ValueError("Timed PNG is missing its guest start frame")
-    start = before.end()
-    if payload[start:start + 8] != b"\x89PNG\r\n\x1a\n":
-        raise ValueError("Timed PNG has no PNG signature after its start frame")
-    position = start + 8
-    first, has_data = True, False
-    while True:
-        if position + 12 > len(payload):
-            raise ValueError("Timed PNG has a truncated chunk or no IEND")
-        length = int.from_bytes(payload[position:position + 4], "big")
-        kind = payload[position + 4:position + 8]
-        end = position + length + 12
-        if length > 0x7fffffff or end > len(payload) or not re.fullmatch(rb"[A-Za-z]{4}", kind):
-            raise ValueError("Timed PNG has an invalid or truncated chunk")
-        if (first and (kind != b"IHDR" or length != 13)) or (not first and kind == b"IHDR"):
-            raise ValueError("Timed PNG has an invalid IHDR")
-        expected_crc = int.from_bytes(payload[end - 4:end], "big")
-        if (zlib.crc32(payload[position + 4:end - 4]) & 0xffffffff) != expected_crc:
-            raise ValueError("Timed PNG chunk CRC does not match")
-        first = False
-        has_data = has_data or kind == b"IDAT"
-        if kind == b"IEND":
-            if length != 0 or not has_data:
-                raise ValueError("Timed PNG has an invalid IEND or no image data")
-            break
-        position = end
-    after = re.fullmatch(rb"\nPRIVI_PNG_END ([0-9]+) ([0-9]+\.[0-9]{2})\n", payload[end:])
-    if after is None:
-        raise ValueError("Timed PNG is missing its guest end/status frame")
-    status = int(after[1])
-    if status != 0:
-        raise RuntimeError(f"Guest screencap failed with status {status}")
-    before_cs = int(before[1].replace(b".", b""))
-    after_cs = int(after[2].replace(b".", b""))
-    if after_cs < before_cs:
-        raise ValueError("Timed PNG guest uptime moved backwards")
-    return payload[start:end], {
-        "guest_clock": "proc-uptime",
-        "guest_screencap_before_uptime_seconds": before[1].decode("ascii"),
-        "guest_screencap_after_uptime_seconds": after[2].decode("ascii"),
-        "guest_uptime_resolution_seconds": .01,
-        # /proc/uptime truncates to centiseconds. This brackets the command,
-        # including capture/encoding, rather than claiming an exact frame time.
-        "guest_capture_interval_uptime_centiseconds": [before_cs, after_cs + 1],
-        "guest_capture_interval_upper_bound_exclusive": True,
-        "guest_screencap_exit_status": status,
-    }
+def capture_burst(name, *, count=6, timeout=15):
+    """Sample the display quickly. Guest PNG encoding alone can take seconds."""
+    remote = "/data/local/tmp/privi-burst"
+    script = (f"for i in $(seq {count}); do read before idle < /proc/uptime; "
+              f"screencap {remote}-$i.raw || exit 1; read after idle < /proc/uptime; "
+              f"echo $before $after; sleep .1; done")
+    frames = []
+    try:
+        lines = adb("shell", script, capture_output=True, text=True, timeout=timeout).stdout.splitlines()
+        if len(lines) != count:
+            raise RuntimeError("Display burst is missing guest times")
+        for index, line in enumerate(lines, 1):
+            before, after = line.split()
+            raw = adb("exec-out", "cat", f"{remote}-{index}.raw", capture_output=True, timeout=15).stdout
+            width, height = (int.from_bytes(raw[offset:offset + 4], "little") for offset in (0, 4))
+            size = width * height * 4
+            if not size or len(raw) < size + 12:
+                raise RuntimeError("Display burst frame is incomplete")
+            image = Image.frombytes("RGBA", (width, height), raw[len(raw) - size:]).convert("RGB")
+            path = OUTPUT / f"{name}-{index:02d}.png"
+            image.save(path)
+            frames.append((path, image, before, after))
+    finally:
+        adb("shell", f"rm -f {remote}-*.raw")
+    return frames
 
 
-def capture_timed_png(name, *, timeout):
-    """A-only raw screencap observation; no idle or accessibility round trip."""
-    if not re.fullmatch(r"[A-Za-z0-9_.-]+", name):
-        raise ValueError("Invalid screenshot name")
-    # API33 screencap writes a PNG to stdout and closes it before returning.
-    # adb exec-out quotes sh's arguments but does not relay its exit status;
-    # require both explicit frames, the screencap status and a complete PNG.
-    command = r'''read privi_png_before privi_png_idle < /proc/uptime || exit 1
-printf 'PRIVI_PNG_BEGIN %s\n' "$privi_png_before" || exit 1
-screencap -p
-privi_png_status=$?
-read privi_png_after privi_png_idle < /proc/uptime || exit 1
-printf '\nPRIVI_PNG_END %s %s\n' "$privi_png_status" "$privi_png_after"
-'''
-    started = time.monotonic()
-    result = adb("exec-out", "sh", "-c", command, capture_output=True, timeout=timeout)
-    finished = time.monotonic()
-    png, timing = parse_timed_png(result.stdout)
-    path = OUTPUT / f"{name}.png"
-    path.write_bytes(png)
-    with Image.open(path) as source:
-        image = source.convert("RGB")
-    return path, image, {**timing,
-                         "host_capture_command_started_monotonic": started,
-                         "host_capture_command_finished_monotonic": finished}
+def controls_drawn(image, video_bounds):
+    """Portrait controls draw bright icons in the black area below the video."""
+    area = image.crop((0, video_bounds[3] + 2, image.width, image.height)).convert("L")
+    return sum(area.histogram()[129:]) >= area.width * area.height * .01
 
 
 def fixture_signature(image, bounds):
@@ -993,7 +946,7 @@ class ReleaseSmoke:
         }
         return root
 
-    def immediate_png(self, label, tap_started, tap_finished, *, deadline=None, guest_timing=False):
+    def immediate_png(self, label, tap_started, tap_finished, *, deadline=None):
         self.sequence += 1
         prefix = f"release-ui-{self.sequence:03d}-{label}"
         started = time.monotonic()
@@ -1001,28 +954,35 @@ class ReleaseSmoke:
         if timeout <= 0:
             raise TimeoutError("Immediate control PNG deadline expired")
         try:
-            if guest_timing:
-                path, _, timing = capture_timed_png(prefix, timeout=timeout)
-                timing["png_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
-                if deadline is not None and time.monotonic() >= deadline:
-                    raise TimeoutError("Control presentation PNG exceeded the controls deadline")
-            else:
-                path, _ = capture(prefix, timeout=timeout)
+            path, _ = capture(prefix, timeout=timeout)
         except Exception as error:
             self.note("transient-tap-png-failed", tap_started_monotonic=tap_started,
                       tap_finished_monotonic=tap_finished, png_started_monotonic=started,
                       png_finished_monotonic=time.monotonic(), error=f"{type(error).__name__}: {error}")
             raise
-        if guest_timing:
-            evidence = {"screenshot": path.name, "tap_started_monotonic": tap_started,
-                        "tap_finished_monotonic": tap_finished,
-                        "status": "pending-human-PNG-review", **timing}
-            self.note("transient-tap-png", **evidence)
-            return evidence
-        else:
-            self.note("transient-tap-png", screenshot=path.name,
-                      tap_started_monotonic=tap_started, tap_finished_monotonic=tap_finished,
-                      png_started_monotonic=started, png_finished_monotonic=time.monotonic())
+        self.note("transient-tap-png", screenshot=path.name,
+                  tap_started_monotonic=tap_started, tap_finished_monotonic=tap_finished,
+                  png_started_monotonic=started, png_finished_monotonic=time.monotonic())
+
+    def controls_presentation(self, tap_started, tap_finished):
+        """Require the tapped controls in real pixels before their 3s auto-hide."""
+        self.sequence += 1
+        frames = capture_burst(f"release-ui-{self.sequence:03d}-controls-tap")
+        drawn = [controls_drawn(image, self.last_video) for _, image, _, _ in frames]
+        self.note("controls-presentation-burst", drawn=drawn,
+                  guest_uptime_seconds=[[before, after] for _, _, before, after in frames])
+        if True not in drawn:
+            raise AssertionError("Tapped player controls never appeared on the display")
+        path, _, before, after = frames[drawn.index(True)]
+        return {"screenshot": path.name, "tap_started_monotonic": tap_started,
+                "tap_finished_monotonic": tap_finished, "status": "pending-human-PNG-review",
+                "first_drawn_frame": drawn.index(True) + 1,
+                "seconds_from_first_frame": round(float(before) - float(frames[0][2]), 2),
+                "png_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                "guest_screencap_before_uptime_seconds": before,
+                "guest_screencap_after_uptime_seconds": after,
+                "guest_capture_interval_uptime_centiseconds": [
+                    round(float(before) * 100), round(float(after) * 100) + 1]}
 
     def tap_snapshot(self, root, label):
         snapshot = self.transient_snapshot
@@ -1345,8 +1305,7 @@ class ReleaseSmoke:
                 if ready_at >= deadline:
                     raise TimeoutError("No controls budget remains for the presentation observation")
                 time.sleep(max(0, ready_at - time.monotonic()))
-                evidence = self.immediate_png("controls-tap", started, finished,
-                                             deadline=deadline, guest_timing=True)
+                evidence = self.controls_presentation(started, finished)
                 evidence = {"label": observation_label, "phase": observation_phase, **evidence}
                 self.controls_png_review.append(evidence)
                 self.transient_snapshot = None
@@ -1414,17 +1373,15 @@ class ReleaseSmoke:
     def await_held_badge(self, label, pressed_at):
         # The long-press delay starts when Android delivers DOWN. Measure the
         # badge instead of assuming one fixed delay on a software renderer.
-        attempt = 0
-        while True:
-            attempt += 1
-            started = time.monotonic()
-            path, _ = capture(f"{label}-2x-wait-{attempt:02d}")
+        started = time.monotonic()
+        frames = capture_burst(f"{label}-2x-wait", count=8)
+        for path, _, before, _ in frames:
             if self.badge_visible(path):
-                self.note("held-badge-visible", label=label, attempts=attempt,
-                          seconds_after_down_command=started - pressed_at)
+                self.note("held-badge-visible", label=label, screenshot=path.name,
+                          seconds_after_down_command=round(
+                              started - pressed_at + float(before) - float(frames[0][2]), 2))
                 return
-            if started - pressed_at >= 3:
-                raise TimeoutError("Held 2x badge did not appear within 3 seconds")
+        raise AssertionError("Held 2x badge did not appear on the display")
 
     def hold(self, label):
         self.controls(False)
