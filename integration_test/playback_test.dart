@@ -1924,6 +1924,17 @@ void main() {
             () => pip.canPlay(controller: controller, mediaId: item.id),
             'Unlocked retained route must regain playback ownership',
           );
+          // Leaving PiP pauses and rebuilds the surface. The paused picture
+          // must return before Play; otherwise the old lock frame shows through.
+          await Future<void>.delayed(const Duration(milliseconds: 1500));
+          expect(controller.value.isPlaying, isFalse);
+          await diagnostics('paused-after-${action.toLowerCase()}');
+          await screenshot(
+            tester,
+            'paused-after-${action.toLowerCase()}',
+            aspect: 180 / 320,
+            uiWitness: rootUiWitness(),
+          );
           expect(
             await pip.playIfAllowed(controller: controller, mediaId: item.id),
             isTrue,

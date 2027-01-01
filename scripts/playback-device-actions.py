@@ -1225,9 +1225,19 @@ class ReleaseSmoke:
         adb("shell", "; ".join(commands))
         self.note("real-pattern-input", title=title, grid_bounds=candidates[0])
 
+    def unlock(self):
+        self.pattern("Draw your pattern")
+        # Credential hashing is asynchronous. Until the lock screen leaves, it
+        # consumes input meant for the retained route.
+        deadline = time.monotonic() + 15
+        while self.matches(self.ui("unlocking"), "Draw your pattern"):
+            if time.monotonic() >= deadline:
+                raise TimeoutError("The correct pattern did not unlock Privi")
+            time.sleep(.2)
+
     def unlock_if_needed(self):
         if self.matches(self.ui("possible-lock"), "Draw your pattern"):
-            self.pattern("Draw your pattern")
+            self.unlock()
 
     def sample(self, label, *, compare_to=None, hidden=False):
         identifier = f"release-action-{len(RESULTS) + 1}"
@@ -1300,7 +1310,8 @@ class ReleaseSmoke:
         if self.last_video is None:
             raise RuntimeError("Blank input requires actual fixture video bounds")
         left, top, right, bottom = self.last_video
-        return round((left + right) / 2), round(top + (bottom - top) * .45)
+        # Stay clear of the centred Previous/Play/Next buttons.
+        return round(left + (right - left) * .2), round(top + (bottom - top) * .35)
 
     def controls(self, visible, *, capture_reveal_png=True, observation_label=None, observation_phase=None):
         deadline = time.monotonic() + 8
@@ -1461,7 +1472,9 @@ class ReleaseSmoke:
         self.find("Draw your pattern")
         save_graphics_state(label + "-locked-fullscreen")
         self.sample(label + "-locked-fullscreen", hidden=True)
-        self.pattern("Draw your pattern")
+        self.unlock()
+        # The video is paused here. Its picture must return without Play.
+        self.sample(label + "-paused-restored")
         root = self.controls(True, capture_reveal_png=False)
         self.tap_snapshot(root, "Play")
         self.controls(False)
