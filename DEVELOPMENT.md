@@ -236,11 +236,11 @@ Java return is a position query, never an acceptance check. The original start
 deadline and real playback failure events still apply. Actual frame recovery
 remains an acceptance requirement.
 A paused player submits the same seek once its surface returns, so the paused
-picture is visible before Play. It keeps the request: the replacement decoder
-runs on while paused and drops its buffered pictures as late, so Play must seek
-again. Clearing the request early freezes the picture while sound continues.
-If the surface returns within about 1.5 seconds of the pause, those pictures
-are not late yet and may move briefly; Play still seeks to the right position.
+picture is visible before Play. It keeps the request, so Play seeks again.
+Clearing it early froze the picture while sound continued on SDKs without patch
+0007, whose replacement decoder ran on while paused and dropped its pictures as
+late. Patch 0007 starts that decoder paused; the integration test checks that
+few pictures are lost after Play.
 The seek must follow attachViews(): the SDK calls onSurfacesCreated before it
 enables the video track, and a seek in between leaves the viewport empty.
 Android explicitly uses the fixed Flutter version's supported Skia UI renderer.
