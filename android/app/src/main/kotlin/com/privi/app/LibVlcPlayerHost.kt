@@ -84,6 +84,8 @@ class LibVlcPlayerHost(
 
     private class VideoReprime(val inputEpoch: Long, val seekAtLoss: UserSeek?, val pendingAtLoss: Long?) {
         @Volatile var skipped = false
+        /** The paused picture is back, but Play still owes its own seek. */
+        @Volatile var shownPaused = false
         @Volatile var outcome = "required"
         @Volatile var target: Long? = null
     }
@@ -1056,11 +1058,16 @@ class LibVlcPlayerHost(
     /**
      * Redraws the current position after a surface loss. Returns false when a
      * newer owner or seek must settle before the caller can continue.
+     *
+     * A paused redraw keeps the request: LibVLC's replacement decoder runs on
+     * and drops the buffered pictures as late, so Play must seek again or the
+     * picture freezes while the clock and sound advance.
      */
     private fun reprimeVideo(
         entry: Entry,
         player: MediaPlayer,
         generation: Long,
+        paused: Boolean,
         isOwnerCurrent: () -> Boolean,
         onNewSeek: () -> Unit,
     ): Boolean {
@@ -1110,7 +1117,8 @@ class LibVlcPlayerHost(
         if (seek != null && seek.position == target) seek.submittedByReprime = true
         // CAS keeps a newer real binding loss, even if its callback interrupts
         // this worker between the final generation check and completion.
-        if (!entry.videoReprime.compareAndSet(request, null)) return false
+        if (paused) request.shownPaused = true
+        else if (!entry.videoReprime.compareAndSet(request, null)) return false
         entry.videoReprimeOutcome = "seek-submitted"
         main.post {
             if (!entry.disposed && entry.player === player && entry.inputEpoch == request.inputEpoch &&
@@ -1126,27 +1134,35 @@ class LibVlcPlayerHost(
      * the viewport stays empty and shows whatever Flutter last drew behind it.
      */
     private fun restorePausedPicture(entry: Entry) {
-        if (entry.videoReprime.get()?.skipped != false || entry.nativeEnded) return
-        val player = entry.player ?: return
-        val view = entry.activeView ?: return
-        val generation = entry.surfaceGeneration
-        fun current(): Boolean = !closed && !entry.disposed && entry.failure == null && entry.player === player &&
-            entry.activeView === view && entry.attachedView === view && entry.allowed && !entry.wantsPlay &&
-            !entry.nativeEnded && entry.viewportAttached && entry.surfacesReady && entry.surfaceGeneration == generation
-        if (!current()) return
-        queueNative(entry.id, "paused-video-reprime") {
-            try {
-                // A Play that arrives first leaves the request to its own startup.
-                if (current()) reprimeVideo(entry, player, generation,
-                    isOwnerCurrent = ::current, onNewSeek = { main.post { maybePlay(entry) } })
-            } catch (error: Exception) {
-                main.post {
-                    if (current()) advancedError(entry,
-                        "LibVLC could not restore the paused picture (${error.javaClass.simpleName})")
+        if (!needsPausedPicture(entry)) return
+        // onSurfacesCreated can run inside attachViews(), before the SDK enables
+        // its video track again. Seek only after that call has returned.
+        main.post {
+            val player = entry.player ?: return@post
+            val view = entry.activeView ?: return@post
+            val generation = entry.surfaceGeneration
+            fun current(): Boolean = !closed && !entry.disposed && entry.failure == null && entry.player === player &&
+                entry.activeView === view && entry.attachedView === view && entry.allowed && !entry.wantsPlay &&
+                entry.viewportAttached && entry.surfacesReady && entry.surfaceGeneration == generation &&
+                needsPausedPicture(entry)
+            if (!current()) return@post
+            queueNative(entry.id, "paused-video-reprime") {
+                try {
+                    // A Play that arrives first leaves the request to its own startup.
+                    if (current()) reprimeVideo(entry, player, generation, paused = true,
+                        isOwnerCurrent = ::current, onNewSeek = { main.post { maybePlay(entry) } })
+                } catch (error: Exception) {
+                    main.post {
+                        if (current()) advancedError(entry,
+                            "LibVLC could not restore the paused picture (${error.javaClass.simpleName})")
+                    }
                 }
             }
         }
     }
+
+    private fun needsPausedPicture(entry: Entry): Boolean =
+        !entry.nativeEnded && entry.videoReprime.get()?.let { !it.skipped && !it.shownPaused } == true
 
     private fun maybePlay(entry: Entry) {
         if (!entry.wantsPlay) {
@@ -1220,7 +1236,7 @@ class LibVlcPlayerHost(
                     // pause, revocation, or surface handoff during that work
                     // must still prevent this queued play from starting.
                     if (!isCurrentStart(entry, player, view, start)) return@queueNative
-                    val videoReady = reprimeVideo(entry, player, generation,
+                    val videoReady = reprimeVideo(entry, player, generation, paused = false,
                         isOwnerCurrent = { isCurrentStart(entry, player, view, start) },
                         onNewSeek = { resumeStartAfterNewSeek(entry, player, view, start) })
                     if (!videoReady) return@queueNative
