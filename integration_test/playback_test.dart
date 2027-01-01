@@ -1328,7 +1328,10 @@ void main() {
         await tester.pump();
         await tester.tap(find.byTooltip('Close'));
         await tester.pump(const Duration(milliseconds: 300));
-        expect(find.text('Loop video'), findsNothing);
+        await waitFor(
+          () => find.text('Loop video').evaluate().isEmpty,
+          'Close must dismiss the settings panel',
+        );
         expect(controller.value.isLooping, isTrue);
         await controller.seekTo(Duration.zero);
         await controller.play();
