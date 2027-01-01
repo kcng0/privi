@@ -781,6 +781,10 @@ def stop(*_args):
     raise SystemExit(0)
 
 
+class StaleSnapshotError(TimeoutError):
+    pass
+
+
 class ReleaseSmoke:
     """Public APK UI only: no VM service, private files or credential bypass."""
 
@@ -996,6 +1000,17 @@ class ReleaseSmoke:
                 "guest_capture_interval_uptime_centiseconds": [
                     round(float(before) * 100), round(float(after) * 100) + 1]}
 
+    def reveal_and_tap(self, label):
+        """Reveal again only when a slow tree read expired before any input."""
+        for attempt in range(3):
+            root = self.controls(True, capture_reveal_png=False)
+            try:
+                return self.tap_snapshot(root, label)
+            except StaleSnapshotError:
+                if attempt == 2:
+                    raise
+                self.controls(False)
+
     def tap_snapshot(self, root, label):
         snapshot = self.transient_snapshot
         if snapshot is None or snapshot["root"] is not root:
@@ -1014,7 +1029,7 @@ class ReleaseSmoke:
         if started >= snapshot["valid_until_monotonic"]:
             self.note("transient-snapshot-rejected", label=label, reason="expired", input_sent=False,
                       attempted_monotonic=started, **timing)
-            raise TimeoutError("Transient control snapshot exceeded its 3s freshness window; no input sent")
+            raise StaleSnapshotError("Transient control snapshot exceeded its 3s freshness window; no input sent")
         adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
         finished = time.monotonic()
         if label == "Play":
@@ -1448,8 +1463,7 @@ class ReleaseSmoke:
         self.controls(False)
         # B: a new planned reveal/click, without a PNG/tree round trip between
         # showing the controls and sending the single ordinary button tap.
-        root = self.controls(True, capture_reveal_png=False)
-        self.tap_snapshot(root, "Picture in picture")
+        self.reveal_and_tap("Picture in picture")
         deadline = time.monotonic() + 10
         while True:
             activities = shell_text("dumpsys", "activity", "activities")
@@ -1475,8 +1489,7 @@ class ReleaseSmoke:
         self.unlock()
         # The video is paused here. Its picture must return without Play.
         self.sample(label + "-paused-restored")
-        root = self.controls(True, capture_reveal_png=False)
-        self.tap_snapshot(root, "Play")
+        self.reveal_and_tap("Play")
         self.controls(False)
         save_graphics_state(label + "-unlocked")
         self.motion(label + "-restored")
