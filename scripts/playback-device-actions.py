@@ -585,6 +585,49 @@ def content_bounds(image, viewport):
     return bounds
 
 
+def changed_content(previous, image, roi):
+    before, after = previous.crop(roi), image.crop(roi)
+    difference = ImageChops.difference(before, after)
+    changed = ImageChops.lighter(ImageChops.lighter(*difference.split()[:2]),
+                                difference.split()[2]).point(lambda value: 255 if value > 18 else 0)
+    fraction = changed.histogram()[255] / (changed.width * changed.height)
+    cells = 0
+    for x in range(4):
+        for y in range(4):
+            tile = changed.crop((x * changed.width // 4, y * changed.height // 4,
+                                 (x + 1) * changed.width // 4, (y + 1) * changed.height // 4))
+            if tile.histogram()[255] / (tile.width * tile.height) > .005:
+                cells += 1
+    return fraction, cells
+
+
+def is_motion(fraction, cells):
+    return fraction >= .005 and cells >= 3
+
+
+def resample_motion(name, previous, viewport, bounds, roi):
+    """Separate a frozen surface from two samples of the same looped frame.
+
+    The looping three-second fixtures hold their last frame while the input
+    reopens, and one capture pair takes about one loop. Both samples can then
+    show that frame during healthy playback. These uneven, bounded delays span
+    the hold; a frozen surface still matches every sample and fails.
+    """
+    fraction, cells, samples = 0, 0, []
+    for index, delay in enumerate((.4, .7, 1.1), 1):
+        time.sleep(delay)
+        path, image = capture(f"{name}-motion-{index}", timeout=3)
+        current = content_bounds(image, viewport)
+        if max(abs(a - b) for a, b in zip(bounds, current)) > 2:
+            raise AssertionError("Video bounds changed between motion samples")
+        fraction, cells = changed_content(previous, image, roi)
+        samples.append({"screenshot": path.name, "changed_fraction": fraction,
+                        "changed_tiles_of_16": cells})
+        if is_motion(fraction, cells):
+            break
+    return fraction, cells, samples
+
+
 def inspect_capture(request, *, captured=None, captured_monotonic=None):
     path, image = captured if captured is not None else capture(request["name"])
     if request["op"] == "screenshot":
@@ -603,7 +646,8 @@ def inspect_capture(request, *, captured=None, captured_monotonic=None):
             raise AssertionError(f"Locked screen still contains synthetic video colours ({bands} hue bands)")
         return {"screenshot": path.name, "visible_vivid_hue_bands": bands,
                 "private_fixture_hidden": True}
-    bounds = content_bounds(image, request.get("viewport", [0, 0, *image.size]))
+    viewport = request.get("viewport", [0, 0, *image.size])
+    bounds = content_bounds(image, viewport)
     left, top, right, bottom = bounds
     width, height = right - left, bottom - top
     result = {"screenshot": path.name, "screen_size": image.size, "video_bounds": bounds,
@@ -632,23 +676,15 @@ def inspect_capture(request, *, captured=None, captured_monotonic=None):
         # bottom controls or subtitle band can satisfy the frame-change check.
         roi = (round(left + width * .12), round(top + height * .28),
                round(right - width * .12), round(top + height * .70))
-        before, after = previous.crop(roi), image.crop(roi)
-        difference = ImageChops.difference(before, after)
-        changed = ImageChops.lighter(ImageChops.lighter(*difference.split()[:2]),
-                                    difference.split()[2]).point(lambda value: 255 if value > 18 else 0)
-        fraction = changed.histogram()[255] / (changed.width * changed.height)
-        cells = 0
-        for x in range(4):
-            for y in range(4):
-                tile = changed.crop((x * changed.width // 4, y * changed.height // 4,
-                                     (x + 1) * changed.width // 4, (y + 1) * changed.height // 4))
-                if tile.histogram()[255] / (tile.width * tile.height) > .005:
-                    cells += 1
+        fraction, cells = changed_content(previous, image, roi)
+        expectation = request.get("expect", "motion")
+        if expectation == "motion" and not is_motion(fraction, cells):
+            fraction, cells, result["motion_resamples"] = resample_motion(
+                request["name"], previous, viewport, bounds, roi)
         result.update({"content_roi": roi, "changed_fraction": fraction,
                        "changed_tiles_of_16": cells,
                        "sample_interval_seconds": result["captured_monotonic"] - prior["captured_monotonic"]})
-        expectation = request.get("expect", "motion")
-        if expectation == "motion" and (fraction < .005 or cells < 3):
+        if expectation == "motion" and not is_motion(fraction, cells):
             raise AssertionError(f"Native video appears frozen: {fraction:.5f} changed, {cells}/16 content tiles")
         if expectation == "static" and fraction > .002:
             raise AssertionError(f"Paused native video moved: {fraction:.5f} changed")
