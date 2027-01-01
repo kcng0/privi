@@ -1059,9 +1059,9 @@ class LibVlcPlayerHost(
      * Redraws the current position after a surface loss. Returns false when a
      * newer owner or seek must settle before the caller can continue.
      *
-     * A paused redraw keeps the request: LibVLC's replacement decoder runs on
-     * and drops the buffered pictures as late, so Play must seek again or the
-     * picture freezes while the clock and sound advance.
+     * A paused redraw keeps the request, so Play seeks again. Without LibVLC
+     * patch 0007 the replacement decoder ran on and dropped the buffered
+     * pictures as late, which froze the picture while sound advanced.
      */
     private fun reprimeVideo(
         entry: Entry,

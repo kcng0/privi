@@ -71,8 +71,8 @@ decoders keep the upstream behavior.
 decoder lock and then waits without a limit. A flush that completes between
 those two steps can not wake the wait, while the flushing thread waits for the
 output thread to acknowledge, so closing or seeking a player can hang forever.
-A paused player is the most exposed: its output thread is blocked on a full
-picture pool and is woken by the close itself, right before the flush.
+The one hang seen without added delays followed a pause and a lost surface.
+Delaying each output wait by 40 ms makes the old SDK hang within two closes.
 
 Local checks use the actual patched functions with external Python integer
 oracles, comparison against the official legacy selection implementation and
