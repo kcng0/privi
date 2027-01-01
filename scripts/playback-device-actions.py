@@ -1389,8 +1389,7 @@ class ReleaseSmoke:
         second = self.sample(label + "-second", compare_to=first)
         return first, second
 
-    def badge(self, identifier, expected):
-        path = OUTPUT / RESULTS[identifier]["screenshot"]
+    def badge_visible(self, path):
         with Image.open(path) as image:
             width, height = image.size
             # Read only the actual top-centre badge pixels. Host OCR does not
@@ -1403,17 +1402,36 @@ class ReleaseSmoke:
         result = subprocess.run(["tesseract", str(crop), "stdout", "--psm", "11"],
                                 check=True, capture_output=True, text=True, timeout=10)
         (OUTPUT / (path.stem + "-badge-ocr.txt")).write_text(result.stdout)
-        visible = bool(re.search(r"(?<![A-Za-z0-9])2\s*[xX×](?![A-Za-z0-9])", result.stdout))
+        return bool(re.search(r"(?<![A-Za-z0-9])2\s*[xX×](?![A-Za-z0-9])", result.stdout))
+
+    def badge(self, identifier, expected):
+        path = OUTPUT / RESULTS[identifier]["screenshot"]
+        visible = self.badge_visible(path)
         if visible != expected:
             raise AssertionError(f"Actual PNG 2x badge visible={visible}, expected={expected}: {path.name}")
         self.note("native-png-2x-badge", screenshot=path.name, visible=visible)
+
+    def await_held_badge(self, label, pressed_at):
+        # The long-press delay starts when Android delivers DOWN. Measure the
+        # badge instead of assuming one fixed delay on a software renderer.
+        attempt = 0
+        while True:
+            attempt += 1
+            started = time.monotonic()
+            path, _ = capture(f"{label}-2x-wait-{attempt:02d}")
+            if self.badge_visible(path):
+                self.note("held-badge-visible", label=label, attempts=attempt,
+                          seconds_after_down_command=started - pressed_at)
+                return
+            if started - pressed_at >= 3:
+                raise TimeoutError("Held 2x badge did not appear within 3 seconds")
 
     def hold(self, label):
         self.controls(False)
         x, y = self.blank()
         try:
             adb("shell", "input", "motionevent", "DOWN", str(x), str(y))
-            time.sleep(.7)
+            self.await_held_badge(label, time.monotonic())
             held_frames = self.motion(label + "-2x")
         finally:
             adb("shell", "input", "motionevent", "UP", str(x), str(y))
