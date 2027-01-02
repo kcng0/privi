@@ -284,10 +284,18 @@ void registerTrimCases({
       ]))
           .single;
       near(clip.duration, _ms(2000));
+      // The platform's own frame lookup has the same 80 ms offset, so aim the
+      // reference past it.
       final frames = VideoFrameService();
+      final first =
+          await frames.frameAtTime(path: clip.path, position: Duration.zero);
       expect(
-        await frames.frameAtTime(path: clip.path, position: Duration.zero),
-        await frames.frameAtTime(path: path, position: _ms(1000)),
+        first,
+        await frames.frameAtTime(path: path, position: _ms(1100)),
+      );
+      expect(
+        first,
+        isNot(await frames.frameAtTime(path: path, position: Duration.zero)),
       );
     });
 
@@ -377,6 +385,7 @@ void registerTrimCases({
       final container = ProviderContainer(
         overrides: [
           sharedPreferencesProvider.overrideWithValue(preferences),
+          videoTrimmerProvider.overrideWithValue(trimmer),
           ...editorOverrides,
         ],
       );

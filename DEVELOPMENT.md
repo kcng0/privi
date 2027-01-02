@@ -476,7 +476,11 @@ Primary-source research and the historical diagnostic limitations are recorded i
 Trimming copies compressed samples with Android's `MediaExtractor` and
 `MediaMuxer`. Nothing is re-encoded, so a kept range must start on a keyframe.
 The editor snaps starts there and shows the real time. Ends are free and may
-keep a few extra frames that later pictures depend on. iOS hides the feature.
+keep a few extra frames that later pictures depend on.
+
+The feature needs Android 11. Earlier extractors ignore or misread MP4 edit
+lists, so cuts and lip sync would be off from what LibVLC shows, and reading the
+result back could not tell. Android 10 and earlier, and iOS, hide every entry.
 
 `VideoTrimmer.inspect` decides what can be copied, and the editor says so before
 any cut is made. It never drops a picture or sound track silently:
@@ -484,7 +488,7 @@ any cut is made. It never drops a picture or sound track silently:
 | Output | Video | Audio |
 |--------|-------|-------|
 | MP4 | H.264, HEVC, MPEG-4, H.263, AV1 (Android 14+) | AAC, AMR |
-| WebM | VP8, VP9 | Vorbis, Opus (Android 10+) |
+| WebM | VP8, VP9 | Vorbis, Opus |
 
 Every audio track and the rotation are kept. Subtitles are not, and the export
 sheet says so. Joined ranges share one audio/video offset, so sound does not
@@ -495,7 +499,7 @@ Files are also refused when a copy would differ from what the user sees:
 - The first picture needs a keyframe that an edit list hides, as in some clips
   cut losslessly by other apps.
 - The player and the extractor disagree on the length, the picture shape or the
-  number of audio tracks. Android 11 and earlier cannot store non-square pixels.
+  number of audio tracks. Android 11 cannot store non-square pixels.
 - The video is Dolby Vision, which Android lists as two video tracks.
 
 `VideoTrimController` is the only owner of an export. Its order protects the

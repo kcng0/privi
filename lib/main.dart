@@ -25,6 +25,7 @@ import 'data/services/github_app_release_source.dart';
 import 'data/services/ios_app_release_source.dart';
 import 'data/services/ios_app_restart_service.dart';
 import 'data/services/ios_external_url_launcher.dart';
+import 'data/services/platform/android_video_trimmer.dart';
 import 'data/services/platform_app_restart_service.dart';
 import 'data/services/playback/vault_video_player.dart';
 import 'data/services/shorebird_app_update_service.dart';
@@ -80,6 +81,8 @@ Future<void> main() async {
       appRestartServiceProvider.overrideWithValue(appRestartService),
       externalUrlLauncherProvider.overrideWithValue(externalUrlLauncher),
       appUpdateServiceProvider.overrideWithValue(appUpdateService),
+      if (Platform.isAndroid && await AndroidVideoTrimmer.isSupported())
+        videoTrimmerProvider.overrideWithValue(AndroidVideoTrimmer()),
     ],
   );
   container.read(databaseProvider);

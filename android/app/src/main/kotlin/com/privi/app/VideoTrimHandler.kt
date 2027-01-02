@@ -40,6 +40,9 @@ class VideoTrimHandler(messenger: BinaryMessenger) : MethodChannel.MethodCallHan
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            // Earlier extractors ignore or misread MP4 edit lists, so cuts and
+            // lip sync would be off from what the player shows.
+            "isSupported" -> result.success(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
             "inspect" -> run(queries, result) { inspect(call.required("path")) }
             "keyframesAround" -> run(queries, result) {
                 keyframeSource(call.required("path")).around(call.micros("timeUs"))
@@ -370,10 +373,9 @@ class VideoTrimHandler(messenger: BinaryMessenger) : MethodChannel.MethodCallHan
         /**
          * Without this the MP4 muxer repeats the gap before the last picture
          * as its length, which adds seconds after a still screen recording.
-         * Android 10 and earlier ignore the marker.
          */
         private fun endPicture(muxer: MediaMuxer, target: Int, endUs: Long) {
-            if (source.container != Container.MP4 || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+            if (source.container != Container.MP4) return
             info.set(0, 0, endUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
             muxer.writeSampleData(target, ByteBuffer.allocateDirect(0), info)
         }
@@ -554,14 +556,15 @@ class VideoTrimHandler(messenger: BinaryMessenger) : MethodChannel.MethodCallHan
 
             /** The platform muxer's documented track support at each API level. */
             private fun container(video: String, audio: List<String>): Container {
-                val api = Build.VERSION.SDK_INT
                 val container = when (video) {
                     MediaFormat.MIMETYPE_VIDEO_AVC,
                     MediaFormat.MIMETYPE_VIDEO_HEVC,
                     MediaFormat.MIMETYPE_VIDEO_MPEG4,
                     MediaFormat.MIMETYPE_VIDEO_H263,
                     -> Container.MP4
-                    "video/av01" -> Container.MP4.takeIf { api >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE }
+                    "video/av01" -> Container.MP4.takeIf {
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                    }
                     MediaFormat.MIMETYPE_VIDEO_VP8, MediaFormat.MIMETYPE_VIDEO_VP9 -> Container.WEBM
                     else -> null
                 } ?: throw TrimException("unsupported_video", "Cannot copy $video without re-encoding")
@@ -573,7 +576,7 @@ class VideoTrimHandler(messenger: BinaryMessenger) : MethodChannel.MethodCallHan
                     }
                     Container.WEBM -> audio.size <= 1 && audio.all {
                         it == MediaFormat.MIMETYPE_AUDIO_VORBIS ||
-                            (it == MediaFormat.MIMETYPE_AUDIO_OPUS && api >= Build.VERSION_CODES.Q)
+                            it == MediaFormat.MIMETYPE_AUDIO_OPUS
                     }
                 }
                 if (!audioSupported) throw TrimException("unsupported_audio", "Cannot copy $audio without re-encoding")

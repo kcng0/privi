@@ -1,8 +1,8 @@
 import '../../../application/platform/video_trimmer.dart';
 import '../../../domain/models/trim_edit.dart';
 
-/// iOS keeps trimming hidden until an AVFoundation adapter is built and
-/// verified on a device.
+/// Keeps trimming hidden on old Android versions, and on iOS until an
+/// AVFoundation adapter is built and verified on a device.
 final class UnsupportedVideoTrimmer implements VideoTrimmer {
   const UnsupportedVideoTrimmer();
 

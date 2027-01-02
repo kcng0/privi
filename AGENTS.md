@@ -113,4 +113,4 @@
   and file are unchanged and no clip remains; decline the Android delete prompt
   and confirm both videos stay; run the emulator trim cases after any change to
   the extractor or muxer code.
-- Scope: Android trimming from Visible, Invisible and every player route.
+- Scope: Android 11+ trimming from Visible, Invisible and every player route.

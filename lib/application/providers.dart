@@ -26,7 +26,6 @@ import '../data/services/platform/android_privacy_shield_adapter.dart';
 import '../data/services/platform/android_share_source_stager.dart';
 import '../data/services/platform/android_vault_access_adapter.dart';
 import '../data/services/platform/android_vault_workflow_adapter.dart';
-import '../data/services/platform/android_video_trimmer.dart';
 import '../data/services/platform/android_visible_clip_library.dart';
 import '../data/services/platform/android_visible_library_adapter.dart';
 import '../data/services/platform/ios_photos_vault_workflow_adapter.dart';
@@ -98,10 +97,9 @@ final externalPlayerGatewayProvider = Provider<ExternalPlayerGateway>((ref) {
   return gateway;
 });
 
-final videoTrimmerProvider = Provider<VideoTrimmer>((ref) {
-  if (Platform.isIOS) return const UnsupportedVideoTrimmer();
-  return AndroidVideoTrimmer();
-});
+/// Startup replaces this where the platform can trim.
+final videoTrimmerProvider =
+    Provider<VideoTrimmer>((ref) => const UnsupportedVideoTrimmer());
 
 final visibleClipLibraryProvider = Provider<VisibleClipLibrary>((ref) {
   return AndroidVisibleClipLibrary(

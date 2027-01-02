@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../../../application/platform/video_trimmer.dart';
@@ -11,6 +12,16 @@ final class AndroidVideoTrimmer implements VideoTrimmer {
 
   static const _channel = MethodChannel('com.privi.app/video_trim');
   static int _nextJob = 0;
+
+  /// Whether this Android version reads and writes video timing correctly.
+  static Future<bool> isSupported() async {
+    try {
+      return await _channel.invokeMethod<bool>('isSupported') ?? false;
+    } catch (error) {
+      debugPrint('video trimming unavailable: $error');
+      return false;
+    }
+  }
 
   final _progress = <String, void Function(double)>{};
 
