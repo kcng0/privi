@@ -26,6 +26,7 @@ import '../data/services/platform/android_privacy_shield_adapter.dart';
 import '../data/services/platform/android_share_source_stager.dart';
 import '../data/services/platform/android_vault_access_adapter.dart';
 import '../data/services/platform/android_vault_workflow_adapter.dart';
+import '../data/services/platform/android_visible_clip_library.dart';
 import '../data/services/platform/android_visible_library_adapter.dart';
 import '../data/services/platform/ios_photos_vault_workflow_adapter.dart';
 import '../data/services/platform/ios_photos_visible_library_adapter.dart';
@@ -33,6 +34,7 @@ import '../data/services/platform/ios_privacy_shield_adapter.dart';
 import '../data/services/platform/ios_share_source_stager.dart';
 import '../data/services/platform/ios_vault_access_adapter.dart';
 import '../data/services/platform/unsupported_external_player_gateway.dart';
+import '../data/services/platform/unsupported_video_trimmer.dart';
 import '../data/services/security_service.dart';
 import '../data/services/thumbnail_cache.dart';
 import '../data/services/vault_backup_service.dart';
@@ -48,6 +50,8 @@ import 'platform/privacy_shield.dart';
 import 'platform/share_source_stager.dart';
 import 'platform/vault_access.dart';
 import 'platform/vault_workflow.dart';
+import 'platform/video_trimmer.dart';
+import 'platform/visible_clip_library.dart';
 import 'platform/visible_library.dart';
 import 'player/external_player_gateway.dart';
 import 'update/app_restart_service.dart';
@@ -91,6 +95,16 @@ final externalPlayerGatewayProvider = Provider<ExternalPlayerGateway>((ref) {
   final gateway = MethodChannelExternalPlayerGateway();
   ref.onDispose(gateway.dispose);
   return gateway;
+});
+
+/// Startup replaces this where the platform can trim.
+final videoTrimmerProvider =
+    Provider<VideoTrimmer>((ref) => const UnsupportedVideoTrimmer());
+
+final visibleClipLibraryProvider = Provider<VisibleClipLibrary>((ref) {
+  return AndroidVisibleClipLibrary(
+    mediaStore: ref.watch(mediaStoreServiceProvider),
+  );
 });
 
 final databaseProvider = Provider<AppDatabase>((ref) {

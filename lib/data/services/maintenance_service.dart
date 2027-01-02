@@ -81,6 +81,8 @@ class MaintenanceService {
   /// Returns a short summary for logging/snackbar.
   Future<String> runLaunchMaintenance({required int retentionDays}) async {
     final accessible = await _vaultAccessible();
+    // First, before any slow repair: a new export may start once this returns.
+    final trims = accessible ? await _clearInterruptedTrims() : 0;
     final missing = accessible ? await _purgeMissingFiles() : 0;
     final expired = accessible ? await _purgeExpiredRecycle(retentionDays) : 0;
     final videoThumbnails = accessible && _import != null
@@ -89,6 +91,7 @@ class MaintenanceService {
     final thumbs = await _cleanOrphanThumbs();
     final parts = <String>[];
     if (!accessible) parts.add('skipped (no storage access)');
+    if (trims > 0) parts.add('cleared $trims interrupted trims');
     if (missing > 0) parts.add('removed $missing missing');
     if (expired > 0) parts.add('purged $expired expired');
     if (videoThumbnails > 0) {
@@ -595,6 +598,16 @@ class MaintenanceService {
       }
     }
     return n;
+  }
+
+  Future<int> _clearInterruptedTrims() async {
+    if (!_sharedStorageEnabled) return 0;
+    try {
+      return await _storage.clearTrimStaging();
+    } catch (error) {
+      debugPrint('interrupted trims: $error');
+      return 0;
+    }
   }
 
   Future<int> _cleanOrphanThumbs() async {

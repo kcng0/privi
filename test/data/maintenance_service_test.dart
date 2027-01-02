@@ -111,6 +111,21 @@ void main() {
     expect(await db.getMediaById('recycle'), isNotNull);
   });
 
+  test('launch maintenance clears trims interrupted by process death',
+      () async {
+    final staged = await storage.trimStagingFileFor('clip');
+    await staged.writeAsString('partial');
+
+    final recovered = await service(accessible: true).scanOrphanHiddenFiles();
+    expect(recovered.reindexed, 0);
+    expect(await staged.exists(), isTrue);
+
+    final summary =
+        await service(accessible: true).runLaunchMaintenance(retentionDays: 7);
+    expect(summary, contains('cleared 1 interrupted trims'));
+    expect(await staged.exists(), isFalse);
+  });
+
   test('launch maintenance purges a missing file in a listable directory',
       () async {
     final parent = await Directory('${root.path}/Camera').create();

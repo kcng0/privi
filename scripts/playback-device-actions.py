@@ -1497,6 +1497,110 @@ class ReleaseSmoke:
         self.controls(False)
 
 
+    def hold_first_item(self):
+        """Select the first media tile; tiles are the only large long-press targets."""
+        deadline = time.monotonic() + 20
+        while True:
+            root = self.ui("media-items")
+            left, top, right, bottom = self.bounds(root.find("node"))
+            screen = (right - left) * (bottom - top)
+            tiles = [self.bounds(node) for node in root.iter("node")
+                     if node.get("long-clickable") == "true" and node.get("package") == "com.privi.app"]
+            tiles = sorted((t, l, r, b) for l, t, r, b in tiles if (r - l) * (b - t) > screen * .02)
+            if tiles:
+                break
+            if time.monotonic() >= deadline:
+                raise TimeoutError("The folder shows no media tile")
+            time.sleep(.3)
+        top, left, right, bottom = tiles[0]
+        x, y = str((left + right) // 2), str((top + bottom) // 2)
+        adb("shell", "input", "swipe", x, y, x, y, "1000")
+
+    def export_trim(self, *, replace, listing, removes_original):
+        """Cut to the current keyframe and export. Returns (before, after) file names."""
+        before = listing()
+        self.tap("Set start")
+        self.tap("Export")
+        self.find("Save as new")
+        if replace:
+            self.tap("Replace original")
+        self.tap("Export")
+        if removes_original:
+            # Android itself asks before an app deletes a gallery file.
+            self.tap("Allow gallery deletion", resource_id="android:id/button1", timeout=40)
+            self.unlock_if_needed()
+        deadline = time.monotonic() + 40
+        while True:
+            after = listing()
+            if after - before and (not removes_original or before - after):
+                break
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"Trim did not finish: before={sorted(before)}, after={sorted(after)}")
+            time.sleep(.5)
+        if len(after - before) != 1 or len(before - after) != int(removes_original):
+            raise AssertionError(f"Unexpected files after trimming: {sorted(before)} -> {sorted(after)}")
+        staged = shell_text("sh", "-c", "'ls /sdcard/.privateheart_vault/.trim 2>/dev/null || true'").split()
+        if staged:
+            raise AssertionError(f"Trimming left staged files: {staged}")
+        self.note("trim-exported", replace=replace, before=sorted(before), after=sorted(after))
+        return before, after
+
+    def trim_in_gallery(self):
+        """Save as new, then replace, on a real MediaStore folder."""
+        folder = "/sdcard/Movies/PriviTrimSmoke"
+
+        def listing():
+            return set(shell_text("ls", folder).split())
+
+        for replace in (False, True):
+            self.hold_first_item()
+            self.tap("Trim")
+            self.find("Set start", timeout=40)
+            self.tap("Next keyframe")
+            time.sleep(1)
+            before, after = self.export_trim(
+                replace=replace, listing=listing, removes_original=replace)
+            self.find("PriviTrimSmoke", timeout=30)
+            name = next(iter(after - before))
+            local = OUTPUT / f"release-trim-{'replace' if replace else 'new'}.mp4"
+            adb("pull", f"{folder}/{name}", str(local), capture_output=True, timeout=30)
+            probe = json.loads(subprocess.run(
+                ["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(local)],
+                check=True, capture_output=True, text=True, timeout=15).stdout)
+            kinds = sorted(stream["codec_type"] for stream in probe["streams"])
+            seconds = float(probe["format"]["duration"])
+            if kinds != ["audio", "video"] or not 25 < seconds < 51:
+                raise AssertionError(f"Trimmed gallery file is wrong: {kinds}, {seconds}s")
+            media = shell_text("content", "query", "--uri", "content://media/external/video/media",
+                               "--projection", "_display_name:relative_path")
+            registered = {match for match in re.findall(r"_display_name=([^,]+), relative_path=Movies/PriviTrimSmoke/", media)}
+            if registered != after:
+                raise AssertionError(f"Gallery lists {sorted(registered)}, folder has {sorted(after)}")
+            self.note("trim-gallery-verified", name=name, seconds=seconds, streams=kinds)
+
+    def trim_in_player(self):
+        """Replace the playing vault video; playback must continue with the clip."""
+        def listing():
+            return set(shell_text("find", "/sdcard/.privateheart_vault", "-type", "f",
+                                  "-name", "'*.mp4'").split())
+
+        self.reveal_and_tap("Trim")
+        self.find("Set start", timeout=40)
+        # The original moves to the Recycle Bin, so its file stays.
+        self.export_trim(replace=True, listing=listing, removes_original=False)
+        time.sleep(3)
+        self.controls(False)
+        self.motion("release-trim-player")
+
+
+def flutter_errors(log):
+    """Errors the app did not handle. Release builds print the first framework
+    error with its stack and shorten later ones, so a screen can look right."""
+    return [line for line in log.splitlines()
+            if re.search(r"\bflutter\s*(?:\(\s*\d+\))?:", line)
+            and re.search(r"Unhandled Exception|Another exception was thrown|: #0\s", line)]
+
+
 def release_smoke(artifact_directory):
     smoke = ReleaseSmoke()
     review_plan = [(f"release-{cycle}-{transition}", phase)
@@ -1545,12 +1649,18 @@ def release_smoke(artifact_directory):
         adb("push", str(video), remote, capture_output=True, timeout=60)
         adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
             "-d", "file://" + remote, capture_output=True)
+        # A second folder stays in the gallery; its video has five keyframes.
+        trim_remote = "/sdcard/Movies/PriviTrimSmoke/PriviTrimSmoke.mp4"
+        adb("shell", "mkdir", "-p", "/sdcard/Movies/PriviTrimSmoke")
+        adb("push", "integration_test/fixtures/portrait-long.mp4", trim_remote, capture_output=True, timeout=60)
+        adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
+            "-d", "file://" + trim_remote, capture_output=True)
         media_deadline = time.monotonic() + 15
         while True:
             media = shell_text("content", "query", "--uri", "content://media/external/video/media",
                                "--projection", "_id:_display_name:relative_path")
             (OUTPUT / "release-synthetic-mediastore.txt").write_text(media)
-            if "PriviReleaseSmoke.mp4" in media:
+            if "PriviReleaseSmoke.mp4" in media and "PriviTrimSmoke.mp4" in media:
                 break
             if time.monotonic() >= media_deadline:
                 raise TimeoutError("Synthetic video was not actually registered in MediaStore")
@@ -1610,6 +1720,18 @@ def release_smoke(artifact_directory):
             smoke.hold(f"release-{cycle}-hold")
             smoke.pip_return(f"release-{cycle}-expand", False)
             smoke.pip_return(f"release-{cycle}-screen-off", True)
+        smoke.trim_in_player()
+        for _ in range(3):
+            adb("shell", "input", "keyevent", "4")
+            time.sleep(1)
+            if smoke.matches(smoke.ui("leave-player"), "Visible"):
+                break
+        smoke.tap("Visible")
+        smoke.tap("PriviTrimSmoke")
+        smoke.trim_in_gallery()
+        errors = flutter_errors(shell_text("logcat", "-d", "-v", "threadtime", "-s", "flutter"))
+        if errors:
+            raise AssertionError("The app reported errors:\n" + "\n".join(errors[:20]))
         required = ("label", "phase", "screenshot", "png_sha256", "tap_started_monotonic",
                     "tap_finished_monotonic", "guest_screencap_before_uptime_seconds",
                     "guest_screencap_after_uptime_seconds", "guest_capture_interval_uptime_centiseconds")

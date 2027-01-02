@@ -132,6 +132,27 @@ class VaultStorageService {
     return p.join(dir.path, '${short}_$safeName');
   }
 
+  /// Where a trim is written until it is verified. The extension is not a
+  /// media one, so orphan recovery never adopts an interrupted export.
+  Future<File> trimStagingFileFor(String id) async {
+    final dir = await _trimStagingDir();
+    if (!await dir.exists()) await dir.create(recursive: true);
+    return File(p.join(dir.path, '$id.trimming'));
+  }
+
+  /// Removes exports interrupted by process death.
+  Future<int> clearTrimStaging() async {
+    final dir = await _trimStagingDir();
+    if (!await dir.exists()) return 0;
+    final files = await dir.list(followLinks: false).toList();
+    await dir.delete(recursive: true);
+    return files.length;
+  }
+
+  Future<Directory> _trimStagingDir() async => Directory(
+        p.join((await ensureHiddenRoot()).path, VaultPaths.trimStagingDir),
+      );
+
   /// Stream-copy [source] into app-private vault (export/import fallback).
   Future<File> copyIntoVault({
     required File source,

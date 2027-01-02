@@ -601,6 +601,43 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
+  /// Adds the clips cut from [originalId] to every album holding the original.
+  ///
+  /// With [replaceAt], the original also moves to the recycle bin and hands
+  /// its album covers to the first clip. All of it commits, or none of it.
+  Future<void> insertTrimmedClips({
+    required String originalId,
+    required List<MediaItemsCompanion> clips,
+    DateTime? replaceAt,
+  }) async {
+    await transaction(() async {
+      final original = await getMediaById(originalId);
+      if (original == null || original.deletedAt != null) {
+        throw StateError('The trimmed original is no longer in the vault');
+      }
+      final memberships = await (select(albumMedia)
+            ..where((membership) => membership.mediaId.equals(originalId)))
+          .get();
+      for (final clip in clips) {
+        await into(mediaItems).insert(clip);
+        for (final membership in memberships) {
+          await into(albumMedia).insert(
+            AlbumMediaCompanion.insert(
+              albumId: membership.albumId,
+              mediaId: clip.id.value,
+              addedAt: membership.addedAt,
+            ),
+          );
+        }
+      }
+      if (replaceAt == null) return;
+      await (update(albums)
+            ..where((album) => album.coverMediaId.equals(originalId)))
+          .write(AlbumsCompanion(coverMediaId: Value(clips.first.id.value)));
+      await softDeleteMedia(originalId, replaceAt);
+    });
+  }
+
   Future<List<AlbumMediaRow>> getAllMemberships() => select(albumMedia).get();
 
   Future<bool> hasMembership(String albumId, String mediaId) async {

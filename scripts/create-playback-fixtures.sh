@@ -17,6 +17,26 @@ ffmpeg -hide_banner -loglevel error -y -f lavfi \
   -f lavfi -i 'sine=frequency=440:duration=60' \
   -c:v libx264 -threads 2 -preset medium -crf 28 -pix_fmt yuv420p \
   -c:a aac -b:a 32k -movflags +faststart "$fixture_dir/portrait-long.mp4"
+# Trim cases. Cutting with -c copy hides samples behind an edit list:
+# here more than one sound packet, and below the first keyframe.
+ffmpeg -hide_banner -loglevel error -y -ss 20.833334 \
+  -i "$fixture_dir/portrait-long.mp4" -t 6 -c copy -movflags +faststart \
+  "$fixture_dir/sound-priming.mp4"
+ffmpeg -hide_banner -loglevel error -y -ss 15.8 \
+  -i "$fixture_dir/portrait-long.mp4" -t 6 -c copy -movflags +faststart \
+  "$fixture_dir/hidden-start.mp4"
+# A screen recording: nothing changes for the 3 s before the last second.
+ffmpeg -hide_banner -loglevel error -y -f lavfi \
+  -i 'testsrc2=size=180x320:rate=24:duration=8' \
+  -vf "select='lt(t,4)+gte(t,7)'" -fps_mode vfr -c:v libx264 -threads 2 \
+  -preset medium -crf 30 -pix_fmt yuv420p -movflags +faststart \
+  "$fixture_dir/screen.mp4"
+# Pictures before a keyframe are stored after it, and need the one before too.
+ffmpeg -hide_banner -loglevel error -y -f lavfi \
+  -i 'testsrc2=size=180x320:rate=60000/1001:duration=4' \
+  -c:v libx264 -threads 2 -preset medium -crf 30 -x264-params \
+  'keyint=60:min-keyint=60:scenecut=0:open-gop=1:bframes=3:b-pyramid=normal' \
+  -pix_fmt yuv420p -movflags +faststart "$fixture_dir/open-gop.mp4"
 ffmpeg -hide_banner -loglevel error -y -f lavfi \
   -i 'testsrc2=size=320x180:rate=24:duration=3' \
   -c:v libx264 -threads 2 -preset ultrafast -pix_fmt yuv420p \
@@ -30,6 +50,10 @@ ffmpeg -hide_banner -loglevel error -y -i "$fixture_dir/landscape.mp4" \
 ffmpeg -hide_banner -loglevel error -y -i "$fixture_dir/portrait.mp4" \
   -map 0:v -map 0:a:0 -c:v libvpx-vp9 -threads 2 -deadline realtime \
   -cpu-used 8 -c:a libopus "$fixture_dir/portrait.webm"
+ffmpeg -hide_banner -loglevel error -y -i "$fixture_dir/portrait.mp4" \
+  -map 0:v -map 0:a:0 -c:v libvpx-vp9 -g 24 -keyint_min 24 -b:v 300k \
+  -threads 2 -deadline realtime -cpu-used 8 -c:a libopus -b:a 32k \
+  "$fixture_dir/keyframes.webm"
 
 ffmpeg -hide_banner -loglevel error -y -i "$fixture_dir/portrait.mp4" \
   -map 0:v -map 0:a:0 -c:v libx265 -threads 2 -preset ultrafast \

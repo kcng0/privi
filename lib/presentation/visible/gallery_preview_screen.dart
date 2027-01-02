@@ -7,7 +7,9 @@ import 'package:photo_manager/photo_manager.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../application/lock/lock_controller.dart';
+import '../../application/media/video_trim_controller.dart';
 import '../../application/player/picture_in_picture_controller.dart';
+import '../../application/providers.dart';
 import '../../application/settings/settings_controller.dart';
 import '../../core/l10n.dart';
 import '../../data/services/gallery_service.dart';
@@ -19,6 +21,7 @@ import '../player/video_playback_speed.dart';
 import '../player/video_player_controls.dart';
 import '../player/video_player_surface.dart';
 import '../player/video_presentation_session.dart';
+import '../trim/open_trim_editor.dart';
 
 typedef GalleryAssetFileResolver = Future<File?> Function(GalleryAsset asset);
 
@@ -66,6 +69,12 @@ class _GalleryPreviewScreenState extends ConsumerState<GalleryPreviewScreen>
   VideoFitMode _fitMode = VideoFitMode.fit;
   bool? _lastImmersive;
 
+  /// The editor owns the only decoder while it is open.
+  bool _trimming = false;
+
+  /// Where the current video continues after the trim editor closes.
+  Duration? _resumeAt;
+
   @override
   void initState() {
     super.initState();
@@ -82,6 +91,7 @@ class _GalleryPreviewScreenState extends ConsumerState<GalleryPreviewScreen>
   bool get _hasNext => _index < widget.items.length - 1;
 
   Future<void> _loadCurrent() {
+    if (_trimming) return Future.value();
     final request = ++_loadRequest;
     return _videoOps.enqueue(() => _loadCurrentBody(request));
   }
@@ -121,6 +131,9 @@ class _GalleryPreviewScreenState extends ConsumerState<GalleryPreviewScreen>
         await c.setVolume(_muted ? 0 : 1);
         if (!mounted || request != _loadRequest) return;
         await c.setPlaybackSpeed(_playbackSpeed);
+        final resumeAt = _resumeAt;
+        _resumeAt = null;
+        if (resumeAt != null) await c.seekTo(resumeAt);
         await playVideoWhenAllowed(
           c,
           item.id,
@@ -377,6 +390,43 @@ class _GalleryPreviewScreenState extends ConsumerState<GalleryPreviewScreen>
     );
   }
 
+  Future<void> _trim() async {
+    if (_trimming) return;
+    final position = _video?.value.position ?? Duration.zero;
+    final item = _current;
+    _trimming = true;
+    _loadRequest++;
+    setState(() => _loading = true);
+    await _videoOps.enqueue(_stopVideo);
+    if (!mounted) return;
+    final source = await visibleTrimSource(ref, item.id);
+    if (!mounted) return;
+    unawaited(VideoSystemUi.apply(false));
+    final result = source == null
+        ? null
+        : await openTrimEditor(
+            context,
+            ref,
+            source: source,
+            initialPosition: position,
+          );
+    if (!mounted) return;
+    _trimming = false;
+    _lastImmersive = null;
+    if (result?.original == TrimOriginalOutcome.replaced) {
+      // This asset is gone. The refreshed folder lists the new videos.
+      _exit();
+      return;
+    }
+    if (source == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.trimUnreadable)),
+      );
+    }
+    if (_current.id == item.id) _resumeAt = position;
+    await _loadCurrent();
+  }
+
   void _toggleChrome() {
     if (videoChromeAllowed) setState(() => _chrome = !_chrome);
   }
@@ -599,6 +649,9 @@ class _GalleryPreviewScreenState extends ConsumerState<GalleryPreviewScreen>
           onOpenTracks: () => unawaited(openVideoAdvanced()),
           onPictureInPicture: videoPipSupported
               ? () => unawaited(enterVideoPictureInPicture())
+              : null,
+          onTrim: ref.read(videoTrimmerProvider).supported
+              ? () => unawaited(_trim())
               : null,
           onPreviewFrameRequested: (position) =>
               videoPreviewFrame(video, position),

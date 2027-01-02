@@ -471,6 +471,60 @@ resolved replay/keep-screen-on counterexamples, with physical acceptance pending
 Primary-source research and the historical diagnostic limitations are recorded in
 `docs/05-review/video-performance-practices-2026-10-18.md`.
 
+## Video trim contract
+
+Trimming copies compressed samples with Android's `MediaExtractor` and
+`MediaMuxer`. Nothing is re-encoded, so a kept range must start on a keyframe.
+The editor snaps starts there and shows the real time. Ends are free and may
+keep a few extra frames that later pictures depend on.
+
+The feature needs Android 11. Earlier extractors ignore or misread MP4 edit
+lists, so cuts and lip sync would be off from what LibVLC shows, and reading the
+result back could not tell. Android 10 and earlier, and iOS, hide every entry.
+
+`VideoTrimmer.inspect` decides what can be copied, and the editor says so before
+any cut is made. It never drops a picture or sound track silently:
+
+| Output | Video | Audio |
+|--------|-------|-------|
+| MP4 | H.264, HEVC, MPEG-4, H.263, AV1 (Android 14+) | AAC, AMR |
+| WebM | VP8, VP9 | Vorbis, Opus |
+
+Every audio track and the rotation are kept. Subtitles are not, and the export
+sheet says so. Joined ranges share one audio/video offset, so sound does not
+drift. An output over 4 GB is refused.
+
+Files are also refused when a copy would differ from what the user sees:
+
+- The first picture needs a keyframe that an edit list hides, as in some clips
+  cut losslessly by other apps.
+- The player and the extractor disagree on the length, the picture shape or the
+  number of audio tracks. Android 11 cannot store non-square pixels.
+- The video is Dolby Vision, which Android lists as two video tracks.
+
+`VideoTrimController` is the only owner of an export. Its order protects the
+original:
+
+1. Write to `.privateheart_vault/.trim/` under a non-media extension. Launch
+   maintenance deletes leftovers before the orphan scan.
+2. Reopen each output and check that every track reaches its last sample.
+3. Publish. Invisible renames the file and inserts all rows in one database
+   transaction; a replaced original moves to the Recycle Bin in that same
+   transaction. Visible moves the file next to the original and waits until
+   MediaStore lists it.
+4. Only then delete a replaced Visible original. Android asks the user. If they
+   decline, both videos stay.
+
+Any earlier failure or cancellation removes the new files and leaves the
+original unchanged. Screens release their player before opening the editor and
+create it again afterwards.
+
+`integration_test/trim_cases.dart` runs the real extractor and muxer and plays
+the results in LibVLC. The signed-APK smoke saves and replaces a gallery video
+and replaces a playing vault video. The muxer receives the source
+track's own format, including its colour keys, but HEVC/HDR phone recordings and
+files of several GB are only proven on a physical phone.
+
 ## Code generation
 
 Drift tables use `build_runner`; localization resources use `flutter gen-l10n`.

@@ -40,6 +40,18 @@ class MediaRepository {
     await _db.insertMediaBatch(rows, membershipByMediaId: membership);
   }
 
+  /// Commits clips cut from [originalId]; see [AppDatabase.insertTrimmedClips].
+  Future<void> insertTrimmedClips({
+    required String originalId,
+    required List<MediaItem> clips,
+    required bool replaceOriginal,
+  }) =>
+      _db.insertTrimmedClips(
+        originalId: originalId,
+        clips: clips.map(_toCompanion).toList(growable: false),
+        replaceAt: replaceOriginal ? DateTime.now().toUtc() : null,
+      );
+
   static bool _isUserAlbum(String? userAlbumId) =>
       userAlbumId != null &&
       userAlbumId != SystemAlbumIds.all &&

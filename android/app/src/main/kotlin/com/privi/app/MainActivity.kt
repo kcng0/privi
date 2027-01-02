@@ -32,6 +32,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var pictureInPicture: PictureInPictureHandler? = null
     private var orientation: OrientationHandler? = null
     private var libVlcPlayers: LibVlcPlayerHost? = null
+    private var videoTrim: VideoTrimHandler? = null
     private var compositionDiagnostics: FlutterCompositionDiagnostics? = null
 
     private fun <T> runIo(result: MethodChannel.Result, block: () -> T) {
@@ -66,6 +67,7 @@ class MainActivity : FlutterFragmentActivity() {
             libVlcPlayers?.revokePresentation()
         }
         orientation = OrientationHandler(this, messenger)
+        videoTrim = VideoTrimHandler(messenger)
 
         MethodChannel(messenger, "com.privi.app/mediastore")
             .setMethodCallHandler { call, result ->
@@ -101,6 +103,13 @@ class MainActivity : FlutterFragmentActivity() {
                         result.success(
                             if (id == null) null else mediaStore.resolveMediaPathById(id, isVideo),
                         )
+                    }
+                    "isIndexed" -> {
+                        val path = call.argument<String>("path")
+                        val isVideo = call.argument<Boolean>("isVideo") ?: false
+                        runIo(result) {
+                            !path.isNullOrEmpty() && mediaStore.findMediaUri(path, isVideo) != null
+                        }
                     }
                     "resolveCaptureDate" -> runIo(result) {
                         metadata.resolveCaptureDateSec(
@@ -308,6 +317,8 @@ class MainActivity : FlutterFragmentActivity() {
         pictureInPicture = null
         orientation?.dispose()
         orientation = null
+        videoTrim?.dispose()
+        videoTrim = null
         externalPlayer?.dispose()
         externalPlayer = null
         shareHandler?.dispose()

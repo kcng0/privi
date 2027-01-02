@@ -21,6 +21,8 @@ import 'package:privi/presentation/grid/media_grid_screen.dart';
 import 'package:privi/presentation/visible/visible_media_grid.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/fake_video_trimmer.dart';
+
 class _NoopGridThumbnailService extends GridThumbnailService {
   _NoopGridThumbnailService()
       : super(
@@ -171,6 +173,7 @@ void main() {
           _NoopGridThumbnailService(),
         ),
         outboundShareServiceProvider.overrideWithValue(share),
+        videoTrimmerProvider.overrideWithValue(FakeVideoTrimmer()),
       ],
     );
     addTearDown(container.dispose);
@@ -200,9 +203,9 @@ void main() {
     );
     expect(
       capsule.actions.map((action) => action.label),
-      ['Hide', 'Share', 'Delete'],
+      ['Hide', 'Trim', 'Share', 'Delete'],
     );
-    expect(capsule.actions[2].destructive, isTrue);
+    expect(capsule.actions[3].destructive, isTrue);
 
     await tester.tap(find.text('Share'));
     await tester.pump();

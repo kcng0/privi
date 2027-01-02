@@ -57,6 +57,20 @@ class MediaStoreService {
     }
   }
 
+  /// Whether the system gallery lists the file at [path].
+  Future<bool> isIndexed(String path, {required bool isVideo}) async {
+    try {
+      final result = await _channel.invokeMethod<bool>(
+        'isIndexed',
+        {'path': path, 'isVideo': isVideo},
+      );
+      return result ?? false;
+    } catch (e) {
+      debugPrint('isIndexed: $e');
+      return false;
+    }
+  }
+
   /// Capture/taken time in Unix **seconds**.
   ///
   /// Sources (never mtime): MediaStore DATE_TAKEN → EXIF → video metadata.
