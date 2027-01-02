@@ -271,6 +271,11 @@ void main() {
       for (final name in [
         'portrait.mp4',
         'portrait-long.mp4',
+        'sound-priming.mp4',
+        'hidden-start.mp4',
+        'screen.mp4',
+        'open-gop.mp4',
+        'keyframes.webm',
         'landscape.mp4',
         'rotated.mp4',
         'rotated270.mp4',

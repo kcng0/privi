@@ -90,7 +90,11 @@ void registerTrimCases({
         'rotated.mp4',
         'rotated270.mp4',
         'sar.mp4',
+        'sound-priming.mp4',
+        'screen.mp4',
+        'open-gop.mp4',
         'portrait.webm',
+        'keyframes.webm',
       ]) {
         expect(found[name], 'supported', reason: name);
       }
@@ -98,6 +102,8 @@ void registerTrimCases({
       for (final name in ['tracks.mkv', 'hevc.mkv']) {
         expect((await trimmer.inspect(files[name]!.path)).audioTracks, 0);
       }
+      // Its first picture needs a keyframe that an edit list hides.
+      expect(found['hidden-start.mp4'], 'unsupportedVideo');
       // AV1 in MP4 needs Android 14; this emulator runs Android 13.
       expect(found['av1.mkv'], 'unsupportedVideo');
       expect(found['corrupt.mp4'], 'unreadable');
@@ -238,6 +244,91 @@ void registerTrimCases({
       expect(
         (await trimmer.inspect(files['portrait.mp4']!.path)).audioTracks,
         2,
+      );
+    });
+
+    testWidgets('keeps sound whose first packets are hidden', (tester) async {
+      final clip = (await export('sound-priming.mp4', [
+        request('priming', [TrimRange(Duration.zero, _ms(3000))]),
+      ]))
+          .single;
+      expect((await trimmer.inspect(clip.path)).audioTracks, 1);
+      near(clip.duration, _ms(3000));
+      await checkPlayback(
+        tester,
+        File(clip.path),
+        'sound-priming',
+        aspect: portrait,
+        audioTracks: 1,
+      );
+    });
+
+    testWidgets('finds WebM keyframes although Opus shifts every seek',
+        (tester) async {
+      final path = files['keyframes.webm']!.path;
+      expect(
+        await trimmer.keyframesIn(
+          path,
+          TrimRange(Duration.zero, _ms(3000)),
+          limit: 50,
+        ),
+        [Duration.zero, _ms(1000), _ms(2000)],
+      );
+      final around = await trimmer.keyframesAround(path, _ms(1000));
+      expect(
+        (around.at, around.previous, around.next),
+        (_ms(1000), Duration.zero, _ms(2000)),
+      );
+      final clip = (await export('keyframes.webm', [
+        request('webm', [TrimRange(_ms(1000), _ms(3000))]),
+      ]))
+          .single;
+      near(clip.duration, _ms(2000));
+      final frames = VideoFrameService();
+      expect(
+        await frames.frameAtTime(path: clip.path, position: Duration.zero),
+        await frames.frameAtTime(path: path, position: _ms(1000)),
+      );
+    });
+
+    testWidgets('ends a clip where the range ends', (tester) async {
+      // One picture after 3 still seconds: its length must not become 3 s.
+      final still = (await export('screen.mp4', [
+        request('still', [TrimRange(Duration.zero, _ms(7010))]),
+      ]))
+          .single;
+      near(still.duration, _ms(7010), within: 100);
+
+      // The last pictures before a keyframe are stored after it.
+      const name = 'open-gop.mp4';
+      final keyframes = (await trimmer.keyframesIn(
+        files[name]!.path,
+        TrimRange(Duration.zero, _ms(4000)),
+        limit: 50,
+      ))!;
+      expect(keyframes, hasLength(4));
+      final part = TrimRange(keyframes[1], keyframes[2]);
+      final clip = (await export(name, [
+        request('open-gop', [part]),
+      ]))
+          .single;
+      expect(clip.duration, greaterThanOrEqualTo(part.length));
+      near(clip.duration, part.length, within: 60);
+    });
+
+    testWidgets('keeps the shape of non-square pixels', (tester) async {
+      final info = await trimmer.inspect(files['sar.mp4']!.path);
+      expect(info.aspectRatio, closeTo(640 / 180, 0.02));
+      final clip = (await export('sar.mp4', [
+        request('sar', [TrimRange(Duration.zero, _ms(2000))]),
+      ]))
+          .single;
+      await checkPlayback(
+        tester,
+        File(clip.path),
+        'sar',
+        aspect: 640 / 180,
+        audioTracks: 0,
       );
     });
 
