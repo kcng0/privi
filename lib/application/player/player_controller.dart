@@ -106,6 +106,13 @@ class PlayerController extends Notifier<PlayerUiState> {
     await _onItemEntered();
   }
 
+  /// Plays the clips that took the place of the current video.
+  void replaceCurrent(List<MediaItem> clips) {
+    final pl = state.playlist;
+    if (pl == null || pl.isEmpty || clips.isEmpty) return;
+    state = state.copyWith(playlist: pl.replacingCurrent(clips));
+  }
+
   /// Called when built-in video finishes or slideshow timer fires.
   Future<void> onItemCompleted() async {
     if (!state.playing) return;

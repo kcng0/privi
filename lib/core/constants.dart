@@ -82,6 +82,9 @@ abstract final class VaultPaths {
   /// Shared-storage hide root (dot folder + .nomedia).
   /// Lives on primary external storage so moves are renames, not copies.
   static const String hiddenRootName = '.privateheart_vault';
+
+  /// Unfinished trims, inside the hide root so publishing them is a rename.
+  static const String trimStagingDir = '.trim';
 }
 
 abstract final class RatingRules {
