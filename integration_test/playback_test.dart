@@ -491,6 +491,7 @@ void main() {
       final advanced = AdvancedVideoController(controller);
       try {
         await display(tester, controller);
+        await controller.setLooping(true);
         await controller.play();
         await tester.pump(const Duration(milliseconds: 800));
         await advanced.refresh();

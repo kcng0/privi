@@ -15,7 +15,6 @@ import 'package:privi/domain/models/media_item.dart';
 import 'package:privi/domain/models/trim_edit.dart';
 import 'package:privi/presentation/trim/trim_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:video_player/video_player.dart';
 
 typedef TrimPlaybackCheck = Future<Duration> Function(
   WidgetTester tester,
@@ -95,8 +94,10 @@ void registerTrimCases({
       ]) {
         expect(found[name], 'supported', reason: name);
       }
-      expect(found['tracks.mkv'], 'unsupportedAudio');
-      expect(found['hevc.mkv'], 'unsupportedAudio');
+      // Android leaves Dolby sound in MKV out of its track list altogether.
+      for (final name in ['tracks.mkv', 'hevc.mkv']) {
+        expect((await trimmer.inspect(files[name]!.path)).audioTracks, 0);
+      }
       // AV1 in MP4 needs Android 14; this emulator runs Android 13.
       expect(found['av1.mkv'], 'unsupportedVideo');
       expect(found['corrupt.mp4'], 'unreadable');
@@ -264,8 +265,19 @@ void registerTrimCases({
       expect(output.listSync(), isEmpty);
     });
 
-    testWidgets('the editor shows a paused picture and follows keyframes',
-        (tester) async {
+    Future<void> wait(WidgetTester tester, int milliseconds) async {
+      final watch = Stopwatch()..start();
+      while (watch.elapsedMilliseconds < milliseconds) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    Future<void> withEditor(
+      WidgetTester tester,
+      String name,
+      Duration position,
+      Future<void> Function() body,
+    ) async {
       SharedPreferences.setMockInitialValues({'locale_code': 'en'});
       final preferences = await SharedPreferences.getInstance();
       final container = ProviderContainer(
@@ -274,15 +286,7 @@ void registerTrimCases({
           ...editorOverrides,
         ],
       );
-      final file = files['portrait-long.mp4']!;
-
-      Future<void> wait(int milliseconds) async {
-        final watch = Stopwatch()..start();
-        while (watch.elapsedMilliseconds < milliseconds) {
-          await tester.pump(const Duration(milliseconds: 100));
-        }
-      }
-
+      final file = files[name]!;
       try {
         await tester.pumpWidget(
           UncontrolledProviderScope(
@@ -296,7 +300,7 @@ void registerTrimCases({
                   MediaItem(
                     id: 'synthetic-trim-video',
                     privatePath: file.path,
-                    originalName: 'portrait-long.mp4',
+                    originalName: name,
                     mimeType: 'video/mp4',
                     isVideo: true,
                     rating: 0,
@@ -304,34 +308,49 @@ void registerTrimCases({
                     sizeBytes: file.lengthSync(),
                   ),
                 ),
-                initialPosition: _ms(12000),
+                initialPosition: position,
               ),
             ),
           ),
         );
-        for (var tries = 0;
-            tries < 100 && find.byType(VideoPlayer).evaluate().isEmpty;
-            tries++) {
-          await tester.pump(const Duration(milliseconds: 100));
-        }
-        await wait(3000);
-        expect(find.textContaining('00:12.0'), findsOneWidget);
-        await captureEditor(tester, 'trim-editor-opened');
-
-        await tester.tap(find.text('Set start'));
-        await wait(1200);
-        expect(find.textContaining('00:10.41 – '), findsOneWidget);
-        await tester.tap(find.byTooltip('Next keyframe'));
-        await wait(1200);
-        await tester.tap(find.text('Split'));
-        await wait(1200);
-        expect(find.textContaining('00:20.83 – '), findsOneWidget);
-        await captureEditor(tester, 'trim-editor-split');
+        await wait(tester, 5000);
+        await body();
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump(const Duration(milliseconds: 500));
         container.dispose();
       }
+    }
+
+    testWidgets('the editor shows a paused picture and follows keyframes',
+        (tester) async {
+      await withEditor(tester, 'portrait-long.mp4', _ms(12000), () async {
+        expect(find.textContaining('00:12.0'), findsOneWidget);
+        await captureEditor(tester, 'trim-editor-opened');
+
+        await tester.tap(find.text('Set start'));
+        await wait(tester, 1200);
+        expect(find.textContaining('00:10.41 – '), findsOneWidget);
+        await tester.tap(find.byTooltip('Next keyframe'));
+        await wait(tester, 1200);
+        await tester.tap(find.text('Split'));
+        await wait(tester, 1200);
+        expect(find.textContaining('00:20.83 – '), findsOneWidget);
+        await captureEditor(tester, 'trim-editor-split');
+      });
+    });
+
+    testWidgets('the editor refuses sound that Android cannot copy',
+        (tester) async {
+      await withEditor(tester, 'tracks.mkv', Duration.zero, () async {
+        expect(
+          find.text(
+            "This video's audio format can't be trimmed without re-encoding.",
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Export'), findsNothing);
+      });
     });
   });
 }

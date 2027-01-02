@@ -260,11 +260,14 @@ class VideoTrimHandler(messenger: BinaryMessenger) : MethodChannel.MethodCallHan
             try {
                 probe.setDataSource(path)
                 probe.selectTrack(source.video)
-                probe.seekTo(range.startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-                val baseUs = probe.sampleTime
-                if (baseUs < 0L) throw TrimException("unsupported_video", "No keyframe at the start of a range")
-                if (range.endUs >= source.durationUs) return RangePlan(range, baseUs, Long.MAX_VALUE, null)
-                probe.seekTo((range.endUs - 1).coerceAtLeast(baseUs), MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                val start = probe.syncAtOrBefore(range.startUs)
+                    ?: probe.firstSync().takeIf { range.startUs == 0L }
+                // Starting earlier would keep pictures the user cut away.
+                if (start == null || range.startUs - start.timeUs > SEEK_SLACK_US) {
+                    throw TrimException("unsupported_video", "No keyframe at the start of a range")
+                }
+                if (range.endUs >= source.durationUs) return RangePlan(range, start, Long.MAX_VALUE, null)
+                probe.syncAtOrBefore(range.endUs - 1)
                 var lastUs: Long? = null
                 var afterEnd = 0
                 var first = true
@@ -285,7 +288,7 @@ class VideoTrimHandler(messenger: BinaryMessenger) : MethodChannel.MethodCallHan
                 }
                 return RangePlan(
                     range,
-                    baseUs,
+                    start,
                     range.endUs,
                     lastUs ?: throw TrimException("unsupported_video", "No video sample inside a range"),
                 )
@@ -318,7 +321,7 @@ class VideoTrimHandler(messenger: BinaryMessenger) : MethodChannel.MethodCallHan
                 extractor.unselectTrack(track)
                 active.remove(track)
             }
-            extractor.seekTo(plan.baseUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            extractor.seekTo(plan.start.seekUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             while (active.isNotEmpty()) {
                 checkCancelled()
                 val track = extractor.sampleTrackIndex
@@ -409,35 +412,26 @@ class VideoTrimHandler(messenger: BinaryMessenger) : MethodChannel.MethodCallHan
         }
 
         fun around(timeUs: Long): Map<String, Any?> {
-            val atOrBefore = seek(timeUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)?.takeIf { it <= timeUs }
-            val before = if (atOrBefore != null && atOrBefore < timeUs) {
-                atOrBefore
-            } else if (timeUs > 0L) {
-                seek(timeUs - 1, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)?.takeIf { it < timeUs }
-            } else {
-                null
-            }
-            val after = seek(timeUs + 1, MediaExtractor.SEEK_TO_NEXT_SYNC)?.takeIf { it > timeUs }
-            return mapOf("at" to atOrBefore?.takeIf { it == timeUs }, "previous" to before, "next" to after)
+            val atOrBefore = extractor.syncAtOrBefore(timeUs)?.timeUs
+            val before = if (atOrBefore == timeUs) extractor.syncAtOrBefore(timeUs - 1)?.timeUs else atOrBefore
+            return mapOf(
+                "at" to atOrBefore?.takeIf { it == timeUs },
+                "previous" to before,
+                "next" to extractor.syncAfter(timeUs),
+            )
         }
 
         /** Null when the window holds more than [limit] keyframes. */
         fun within(fromUs: Long, toUs: Long, limit: Int): List<Long>? {
             val found = ArrayList<Long>()
-            var from = fromUs
-            while (true) {
-                val time = seek(from, MediaExtractor.SEEK_TO_NEXT_SYNC) ?: break
-                if (time < from || time > toUs) break
+            var time = extractor.syncAtOrBefore(fromUs)?.timeUs?.takeIf { it == fromUs }
+                ?: extractor.syncAfter(fromUs)
+            while (time != null && time <= toUs) {
                 if (found.size == limit) return null
                 found.add(time)
-                from = time + 1
+                time = extractor.syncAfter(time)
             }
             return found
-        }
-
-        private fun seek(timeUs: Long, mode: Int): Long? {
-            extractor.seekTo(timeUs, mode)
-            return extractor.sampleTime.takeIf { it >= 0L }
         }
 
         fun close() = extractor.release()
@@ -548,7 +542,12 @@ class VideoTrimHandler(messenger: BinaryMessenger) : MethodChannel.MethodCallHan
     private class Output(val file: File, val ranges: List<TimeRange>)
 
     /** [lastVideoUs] is null when the range runs to the end of the file. */
-    private class RangePlan(val range: TimeRange, val baseUs: Long, val endUs: Long, val lastVideoUs: Long?)
+    private class RangePlan(val range: TimeRange, val start: SyncPoint, val endUs: Long, val lastVideoUs: Long?) {
+        val baseUs get() = start.timeUs
+    }
+
+    /** A keyframe, and the seek target that is known to land on it. */
+    private class SyncPoint(val timeUs: Long, val seekUs: Long)
 
     /** Measures a track's presented length from copied timestamps. */
     private class TrackSpan {
@@ -581,7 +580,59 @@ class VideoTrimHandler(messenger: BinaryMessenger) : MethodChannel.MethodCallHan
         const val MAX_SAMPLE_BYTES = 64 * 1024 * 1024
         const val MAX_OUTPUT_BYTES = 4_000_000_000L
         const val SPACE_MARGIN_BYTES = 64L * 1024 * 1024
+        const val SEEK_SLACK_US = 1_000L
+        const val MAX_KEYFRAME_GAP_US = 3_600_000_000L
         const val MAX_DURATION_DRIFT_US = 500_000L
+
+        /**
+         * The last keyframe presented at or before [timeUs].
+         *
+         * Extractors round a container tick down to microseconds, and round
+         * down again when seeking. Seeking to a keyframe's own reported time
+         * therefore lands on the keyframe before it, so aim slightly later.
+         * In an open GOP a seek may land on a keyframe presented after the
+         * target, so then look further back.
+         */
+        fun MediaExtractor.syncAtOrBefore(timeUs: Long): SyncPoint? {
+            if (timeUs < 0L) return null
+            var target = timeUs + SEEK_SLACK_US
+            var back = 0L
+            while (true) {
+                seekTo(target, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                val landed = sampleTime
+                if (landed in 0L..timeUs) return SyncPoint(landed, target)
+                if (target == 0L) return null
+                target = (timeUs - back).coerceAtLeast(0L)
+                back = maxOf(back * 2, SEEK_SLACK_US)
+            }
+        }
+
+        fun MediaExtractor.firstSync(): SyncPoint? {
+            seekTo(0L, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+            return sampleTime.takeIf { it >= 0L }?.let { SyncPoint(it, 0L) }
+        }
+
+        /** The first keyframe presented after [timeUs]. */
+        fun MediaExtractor.syncAfter(timeUs: Long): Long? {
+            var ahead = SEEK_SLACK_US
+            var next: Long
+            while (true) {
+                seekTo(timeUs + ahead, MediaExtractor.SEEK_TO_NEXT_SYNC)
+                next = sampleTime
+                if (next < 0L) return null
+                if (next > timeUs) break
+                // Still on the frame at [timeUs], or a container that ignores
+                // the seek direction. Look further ahead.
+                ahead *= 2
+                if (ahead > MAX_KEYFRAME_GAP_US) return null
+            }
+            // The step may have passed nearer keyframes.
+            while (true) {
+                val nearer = syncAtOrBefore(next - 1)?.timeUs ?: return next
+                if (nearer <= timeUs) return next
+                next = nearer
+            }
+        }
 
         fun MediaExtractor.mime(track: Int): String =
             getTrackFormat(track).getString(MediaFormat.KEY_MIME).orEmpty()

@@ -93,3 +93,23 @@
   live controllers never exceed current plus preload, and failures do not
   remain as an indefinite spinner.
 - Scope: built-in playlist video playback and preloading on Android and iOS.
+
+## Lossless trim invariant
+
+- Trigger signal: a failed, cancelled or interrupted trim loses or changes the
+  original, leaves a partial video behind, or exports without one of its tracks.
+- Root cause: the original is touched before every clip is verified and
+  published, or a caller writes, publishes or deletes outside the export owner.
+- Correct approach: `VideoTrimController` alone owns stage, verify, publish and
+  original handling, in that order. Staged files live in `.trim` under a
+  non-media extension. Unsupported tracks are refused, never dropped; Android
+  hides some of them (Dolby sound in MKV), so compare its count with the
+  player's. Kept ranges start on keyframes. Seek only through `syncAtOrBefore`
+  and `syncAfter`: seeking to a keyframe's own reported time lands on the
+  keyframe before it. A screen disposes its player through its own serialized
+  path before opening the editor, and creates it again on return.
+- Verification: fail and cancel each export step and confirm the original row
+  and file are unchanged and no clip remains; decline the Android delete prompt
+  and confirm both videos stay; run the emulator trim cases after any change to
+  the extractor or muxer code.
+- Scope: Android trimming from Visible, Invisible and every player route.
