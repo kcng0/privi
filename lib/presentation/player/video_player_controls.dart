@@ -184,11 +184,13 @@ class VideoBottomControls extends StatefulWidget {
     this.showTransport = true,
     this.onOpenTracks,
     this.onPictureInPicture,
+    this.onTrim,
   });
 
   final bool showTransport;
   final VoidCallback? onOpenTracks;
   final VoidCallback? onPictureInPicture;
+  final VoidCallback? onTrim;
   final VideoPlayerValue value;
   final bool landscape;
   final VideoFitMode fitMode;
@@ -416,6 +418,13 @@ class _VideoBottomControlsState extends State<VideoBottomControls> {
                             icon: Icons.picture_in_picture_alt,
                             tooltip: context.l10n.videoPictureInPicture,
                             onPressed: widget.onPictureInPicture,
+                          ),
+                        if (widget.onTrim != null)
+                          _iconButton(
+                            context,
+                            icon: Icons.content_cut,
+                            tooltip: context.l10n.trim,
+                            onPressed: widget.onTrim,
                           ),
                       ],
                     ),

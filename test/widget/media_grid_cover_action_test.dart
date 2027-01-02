@@ -19,6 +19,8 @@ import 'package:privi/presentation/grid/media_grid_screen.dart';
 import 'package:privi/presentation/grid/thumbnail_tile.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/fake_video_trimmer.dart';
+
 class _EmptyGridThumbnailService extends GridThumbnailService {
   _EmptyGridThumbnailService()
       : super(
@@ -61,7 +63,10 @@ void main() {
     WidgetTester tester, {
     required String albumId,
     MediaRepository? mediaRepository,
+    List<MediaItem>? items,
+    bool trimSupported = true,
   }) async {
+    final media = items ?? [video];
     SharedPreferences.setMockInitialValues({
       'media_kind_filter': 'video',
     });
@@ -75,7 +80,10 @@ void main() {
             _EmptyGridThumbnailService(),
           ),
           albumMediaProvider.overrideWith(
-            (ref, id) => Stream.value([video]),
+            (ref, id) => Stream.value(media),
+          ),
+          videoTrimmerProvider.overrideWithValue(
+            FakeVideoTrimmer(supported: trimSupported),
           ),
           if (mediaRepository != null)
             mediaRepositoryProvider.overrideWithValue(mediaRepository),
@@ -90,8 +98,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.longPress(find.byType(ThumbnailTile));
+    await tester.longPress(find.byType(ThumbnailTile).first);
     await tester.pumpAndSettle();
+    for (var index = 1; index < media.length; index++) {
+      await tester.tap(find.byType(ThumbnailTile).at(index));
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
   }
@@ -116,6 +128,30 @@ void main() {
     await openMoreActions(tester, albumId: SystemAlbumIds.favorites);
 
     expect(find.text('Set as cover'), findsOneWidget);
+  });
+
+  testWidgets('Trim is offered for exactly one video outside the recycle bin',
+      (tester) async {
+    await openMoreActions(tester, albumId: 'user-album');
+    expect(find.text('Trim'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await openMoreActions(
+      tester,
+      albumId: 'user-album',
+      items: [video, video.copyWith(id: 'video-2')],
+    );
+    expect(find.text('Move to album'), findsOneWidget);
+    expect(find.text('Trim'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await openMoreActions(tester, albumId: SystemAlbumIds.recycle);
+    expect(find.text('Delete forever'), findsOneWidget);
+    expect(find.text('Trim'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await openMoreActions(tester, albumId: 'user-album', trimSupported: false);
+    expect(find.text('Trim'), findsNothing);
   });
 
   testWidgets('recycle deletion shows progress until the batch completes',

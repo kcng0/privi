@@ -2583,6 +2583,264 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The current decoder request cannot be changed here.'**
   String get videoHardwareDecodingModeUnavailable;
+
+  /// No description provided for @trim.
+  ///
+  /// In en, this message translates to:
+  /// **'Trim'**
+  String get trim;
+
+  /// No description provided for @trimExport.
+  ///
+  /// In en, this message translates to:
+  /// **'Export'**
+  String get trimExport;
+
+  /// No description provided for @trimUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get trimUndo;
+
+  /// No description provided for @trimRedo.
+  ///
+  /// In en, this message translates to:
+  /// **'Redo'**
+  String get trimRedo;
+
+  /// No description provided for @trimSetStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Set start'**
+  String get trimSetStart;
+
+  /// No description provided for @trimSetEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'Set end'**
+  String get trimSetEnd;
+
+  /// No description provided for @trimAddSegment.
+  ///
+  /// In en, this message translates to:
+  /// **'Add segment'**
+  String get trimAddSegment;
+
+  /// No description provided for @trimSplit.
+  ///
+  /// In en, this message translates to:
+  /// **'Split'**
+  String get trimSplit;
+
+  /// No description provided for @trimDeleteSegment.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete segment'**
+  String get trimDeleteSegment;
+
+  /// No description provided for @trimModeKeep.
+  ///
+  /// In en, this message translates to:
+  /// **'Keeping marked'**
+  String get trimModeKeep;
+
+  /// No description provided for @trimModeRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Removing marked'**
+  String get trimModeRemove;
+
+  /// No description provided for @trimPreviousKeyframe.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous keyframe'**
+  String get trimPreviousKeyframe;
+
+  /// No description provided for @trimNextKeyframe.
+  ///
+  /// In en, this message translates to:
+  /// **'Next keyframe'**
+  String get trimNextKeyframe;
+
+  /// No description provided for @trimStepBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Back 0.1 s'**
+  String get trimStepBack;
+
+  /// No description provided for @trimStepForward.
+  ///
+  /// In en, this message translates to:
+  /// **'Forward 0.1 s'**
+  String get trimStepForward;
+
+  /// No description provided for @trimPlaySegment.
+  ///
+  /// In en, this message translates to:
+  /// **'Play segment'**
+  String get trimPlaySegment;
+
+  /// No description provided for @trimResultLength.
+  ///
+  /// In en, this message translates to:
+  /// **'Result {length}'**
+  String trimResultLength(String length);
+
+  /// No description provided for @trimDoesNotFit.
+  ///
+  /// In en, this message translates to:
+  /// **'That cut doesn\'t fit here. Cuts start on keyframes and must be at least 0.1 s long.'**
+  String get trimDoesNotFit;
+
+  /// No description provided for @trimUnsupportedVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'This video format can\'t be trimmed without re-encoding.'**
+  String get trimUnsupportedVideo;
+
+  /// No description provided for @trimUnsupportedAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'This video\'s audio format can\'t be trimmed without re-encoding.'**
+  String get trimUnsupportedAudio;
+
+  /// No description provided for @trimUnreadable.
+  ///
+  /// In en, this message translates to:
+  /// **'This video can\'t be read.'**
+  String get trimUnreadable;
+
+  /// No description provided for @trimDiscardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard cuts?'**
+  String get trimDiscardTitle;
+
+  /// No description provided for @trimDiscardBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your cuts haven\'t been exported.'**
+  String get trimDiscardBody;
+
+  /// No description provided for @trimKeepEditing.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep editing'**
+  String get trimKeepEditing;
+
+  /// No description provided for @trimOutputMerge.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge into one video'**
+  String get trimOutputMerge;
+
+  /// No description provided for @trimOutputSeparate.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} separate videos'**
+  String trimOutputSeparate(int count);
+
+  /// No description provided for @trimSaveAsNew.
+  ///
+  /// In en, this message translates to:
+  /// **'Save as new'**
+  String get trimSaveAsNew;
+
+  /// No description provided for @trimSaveAsNewBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The original stays as it is.'**
+  String get trimSaveAsNewBody;
+
+  /// No description provided for @trimReplaceOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace original'**
+  String get trimReplaceOriginal;
+
+  /// No description provided for @trimReplaceVaultBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The original moves to the Recycle Bin for {days} days.'**
+  String trimReplaceVaultBody(int days);
+
+  /// No description provided for @trimReplaceVisibleBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The original is deleted from this phone. Privi can\'t restore it.'**
+  String get trimReplaceVisibleBody;
+
+  /// No description provided for @trimEstimate.
+  ///
+  /// In en, this message translates to:
+  /// **'About {length} · {size}'**
+  String trimEstimate(String length, String size);
+
+  /// No description provided for @trimSubtitlesDropped.
+  ///
+  /// In en, this message translates to:
+  /// **'Subtitles won\'t be kept.'**
+  String get trimSubtitlesDropped;
+
+  /// No description provided for @trimExporting.
+  ///
+  /// In en, this message translates to:
+  /// **'Exporting…'**
+  String get trimExporting;
+
+  /// No description provided for @trimSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get trimSaving;
+
+  /// No description provided for @trimSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Saved trimmed video} other{Saved {count} trimmed videos}}'**
+  String trimSaved(int count);
+
+  /// No description provided for @trimReplacedVault.
+  ///
+  /// In en, this message translates to:
+  /// **'Original replaced. You can restore it from the Recycle Bin.'**
+  String get trimReplacedVault;
+
+  /// No description provided for @trimReplacedVisible.
+  ///
+  /// In en, this message translates to:
+  /// **'Original replaced.'**
+  String get trimReplacedVisible;
+
+  /// No description provided for @trimOriginalNotRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Trimmed video saved. The original wasn\'t deleted.'**
+  String get trimOriginalNotRemoved;
+
+  /// No description provided for @trimNoSpace.
+  ///
+  /// In en, this message translates to:
+  /// **'There isn\'t enough free storage. The original is unchanged.'**
+  String get trimNoSpace;
+
+  /// No description provided for @trimTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'The result would be over 4 GB. Export shorter segments.'**
+  String get trimTooLarge;
+
+  /// No description provided for @trimFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t trim this video. The original is unchanged.'**
+  String get trimFailed;
+
+  /// No description provided for @trimPermissionBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Privi needs all-files access to save trimmed videos. Open Settings to allow it, then try again.'**
+  String get trimPermissionBody;
 }
 
 class _AppLocalizationsDelegate

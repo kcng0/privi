@@ -8,6 +8,7 @@ import 'package:video_player/video_player.dart';
 import '../../application/import/import_controller.dart';
 import '../../application/lock/lock_controller.dart';
 import '../../application/media/rating_controller.dart';
+import '../../application/media/video_trim_controller.dart';
 import '../../application/player/external_player_coordinator.dart';
 import '../../application/player/picture_in_picture_controller.dart';
 import '../../application/providers.dart';
@@ -24,6 +25,7 @@ import '../player/video_playback_speed.dart';
 import '../player/video_player_controls.dart';
 import '../player/video_player_surface.dart';
 import '../player/video_presentation_session.dart';
+import '../trim/open_trim_editor.dart';
 
 /// Fullscreen swipe viewer with zoom, video, rating, unhide.
 class ViewerScreen extends ConsumerStatefulWidget {
@@ -59,6 +61,9 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   bool _muted = false;
   bool _looping = false;
   bool? _lastImmersive;
+
+  /// Where the current video continues after the trim editor closes.
+  Duration? _resumeAt;
 
   @override
   void initState() {
@@ -148,6 +153,9 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       await c.setVolume(_muted ? 0 : 1);
       if (!current()) return;
       await c.setPlaybackSpeed(_playbackSpeed);
+      final resumeAt = _resumeAt;
+      _resumeAt = null;
+      if (resumeAt != null) await c.seekTo(resumeAt);
       await playVideoWhenAllowed(c, item.id, isCurrent: current);
       if (!current()) return;
       c.addListener(() {
@@ -394,6 +402,31 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     setState(() {
       widget.items[_index] = item.copyWith(rating: rating);
     });
+  }
+
+  Future<void> _trim() async {
+    final item = _current;
+    final position = _video?.value.position ?? Duration.zero;
+    // Release this decoder before the editor opens its own.
+    await _disposeVideo();
+    if (!mounted) return;
+    unawaited(VideoSystemUi.apply(false));
+    final result = await openTrimEditor(
+      context,
+      ref,
+      source: VaultTrimSource(item),
+      initialPosition: position,
+    );
+    if (!mounted) return;
+    _lastImmersive = null;
+    if (result?.original == TrimOriginalOutcome.replaced) {
+      setState(
+        () => widget.items.replaceRange(_index, _index + 1, result!.vaultClips),
+      );
+    } else {
+      _resumeAt = position;
+    }
+    await _syncVideo();
   }
 
   void _toggleChrome() {
@@ -723,6 +756,9 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
             onOpenTracks: () => unawaited(openVideoAdvanced()),
             onPictureInPicture: videoPipSupported
                 ? () => unawaited(enterVideoPictureInPicture())
+                : null,
+            onTrim: ref.read(videoTrimmerProvider).supported
+                ? () => unawaited(_trim())
                 : null,
             onPreviewFrameRequested: (position) =>
                 videoPreviewFrame(video, position),

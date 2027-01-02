@@ -1399,4 +1399,159 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get videoHardwareDecodingModeUnavailable =>
       'The current decoder request cannot be changed here.';
+
+  @override
+  String get trim => 'Trim';
+
+  @override
+  String get trimExport => 'Export';
+
+  @override
+  String get trimUndo => 'Undo';
+
+  @override
+  String get trimRedo => 'Redo';
+
+  @override
+  String get trimSetStart => 'Set start';
+
+  @override
+  String get trimSetEnd => 'Set end';
+
+  @override
+  String get trimAddSegment => 'Add segment';
+
+  @override
+  String get trimSplit => 'Split';
+
+  @override
+  String get trimDeleteSegment => 'Delete segment';
+
+  @override
+  String get trimModeKeep => 'Keeping marked';
+
+  @override
+  String get trimModeRemove => 'Removing marked';
+
+  @override
+  String get trimPreviousKeyframe => 'Previous keyframe';
+
+  @override
+  String get trimNextKeyframe => 'Next keyframe';
+
+  @override
+  String get trimStepBack => 'Back 0.1 s';
+
+  @override
+  String get trimStepForward => 'Forward 0.1 s';
+
+  @override
+  String get trimPlaySegment => 'Play segment';
+
+  @override
+  String trimResultLength(String length) {
+    return 'Result $length';
+  }
+
+  @override
+  String get trimDoesNotFit =>
+      'That cut doesn\'t fit here. Cuts start on keyframes and must be at least 0.1 s long.';
+
+  @override
+  String get trimUnsupportedVideo =>
+      'This video format can\'t be trimmed without re-encoding.';
+
+  @override
+  String get trimUnsupportedAudio =>
+      'This video\'s audio format can\'t be trimmed without re-encoding.';
+
+  @override
+  String get trimUnreadable => 'This video can\'t be read.';
+
+  @override
+  String get trimDiscardTitle => 'Discard cuts?';
+
+  @override
+  String get trimDiscardBody => 'Your cuts haven\'t been exported.';
+
+  @override
+  String get trimKeepEditing => 'Keep editing';
+
+  @override
+  String get trimOutputMerge => 'Merge into one video';
+
+  @override
+  String trimOutputSeparate(int count) {
+    return '$count separate videos';
+  }
+
+  @override
+  String get trimSaveAsNew => 'Save as new';
+
+  @override
+  String get trimSaveAsNewBody => 'The original stays as it is.';
+
+  @override
+  String get trimReplaceOriginal => 'Replace original';
+
+  @override
+  String trimReplaceVaultBody(int days) {
+    return 'The original moves to the Recycle Bin for $days days.';
+  }
+
+  @override
+  String get trimReplaceVisibleBody =>
+      'The original is deleted from this phone. Privi can\'t restore it.';
+
+  @override
+  String trimEstimate(String length, String size) {
+    return 'About $length · $size';
+  }
+
+  @override
+  String get trimSubtitlesDropped => 'Subtitles won\'t be kept.';
+
+  @override
+  String get trimExporting => 'Exporting…';
+
+  @override
+  String get trimSaving => 'Saving…';
+
+  @override
+  String trimSaved(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Saved $count trimmed videos',
+      one: 'Saved trimmed video',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get trimReplacedVault =>
+      'Original replaced. You can restore it from the Recycle Bin.';
+
+  @override
+  String get trimReplacedVisible => 'Original replaced.';
+
+  @override
+  String get trimOriginalNotRemoved =>
+      'Trimmed video saved. The original wasn\'t deleted.';
+
+  @override
+  String get trimNoSpace =>
+      'There isn\'t enough free storage. The original is unchanged.';
+
+  @override
+  String get trimTooLarge =>
+      'The result would be over 4 GB. Export shorter segments.';
+
+  @override
+  String get trimFailed =>
+      'Couldn\'t trim this video. The original is unchanged.';
+
+  @override
+  String get trimPermissionBody =>
+      'Privi needs all-files access to save trimmed videos. Open Settings to allow it, then try again.';
 }

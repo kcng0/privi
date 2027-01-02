@@ -1368,6 +1368,145 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get videoHardwareDecodingModeUnavailable => '当前解码器请求不支持在此切换。';
+
+  @override
+  String get trim => '剪辑';
+
+  @override
+  String get trimExport => '导出';
+
+  @override
+  String get trimUndo => '撤销';
+
+  @override
+  String get trimRedo => '重做';
+
+  @override
+  String get trimSetStart => '设为起点';
+
+  @override
+  String get trimSetEnd => '设为终点';
+
+  @override
+  String get trimAddSegment => '新增片段';
+
+  @override
+  String get trimSplit => '分割';
+
+  @override
+  String get trimDeleteSegment => '删除片段';
+
+  @override
+  String get trimModeKeep => '保留标记部分';
+
+  @override
+  String get trimModeRemove => '移除标记部分';
+
+  @override
+  String get trimPreviousKeyframe => '上一个关键帧';
+
+  @override
+  String get trimNextKeyframe => '下一个关键帧';
+
+  @override
+  String get trimStepBack => '后退 0.1 秒';
+
+  @override
+  String get trimStepForward => '前进 0.1 秒';
+
+  @override
+  String get trimPlaySegment => '播放片段';
+
+  @override
+  String trimResultLength(String length) {
+    return '结果 $length';
+  }
+
+  @override
+  String get trimDoesNotFit => '这里无法这样剪。片段从关键帧开始，且至少 0.1 秒。';
+
+  @override
+  String get trimUnsupportedVideo => '此视频格式无法无损剪辑。';
+
+  @override
+  String get trimUnsupportedAudio => '此视频的音频格式无法无损剪辑。';
+
+  @override
+  String get trimUnreadable => '无法读取此视频。';
+
+  @override
+  String get trimDiscardTitle => '放弃剪辑？';
+
+  @override
+  String get trimDiscardBody => '剪辑内容还没有导出。';
+
+  @override
+  String get trimKeepEditing => '继续编辑';
+
+  @override
+  String get trimOutputMerge => '合并成一个视频';
+
+  @override
+  String trimOutputSeparate(int count) {
+    return '分开保存为 $count 个视频';
+  }
+
+  @override
+  String get trimSaveAsNew => '另存新视频';
+
+  @override
+  String get trimSaveAsNewBody => '原视频保持不变。';
+
+  @override
+  String get trimReplaceOriginal => '替换原视频';
+
+  @override
+  String trimReplaceVaultBody(int days) {
+    return '原视频移到回收站，保留 $days 天。';
+  }
+
+  @override
+  String get trimReplaceVisibleBody => '原视频会从手机删除，Privi 无法还原。';
+
+  @override
+  String trimEstimate(String length, String size) {
+    return '约 $length · $size';
+  }
+
+  @override
+  String get trimSubtitlesDropped => '字幕不会保留。';
+
+  @override
+  String get trimExporting => '正在导出…';
+
+  @override
+  String get trimSaving => '正在保存…';
+
+  @override
+  String trimSaved(int count) {
+    return '已保存 $count 个剪辑视频';
+  }
+
+  @override
+  String get trimReplacedVault => '已替换原视频，可在回收站还原。';
+
+  @override
+  String get trimReplacedVisible => '已替换原视频。';
+
+  @override
+  String get trimOriginalNotRemoved => '剪辑视频已保存，原视频没有删除。';
+
+  @override
+  String get trimNoSpace => '存储空间不足，原视频没有改动。';
+
+  @override
+  String get trimTooLarge => '结果会超过 4 GB，请导出较短的片段。';
+
+  @override
+  String get trimFailed => '剪辑失败，原视频没有改动。';
+
+  @override
+  String get trimPermissionBody => 'Privi 需要所有文件访问权限才能保存剪辑视频。请在设置中允许后重试。';
 }
 
 /// The translations for Chinese, as used in China (`zh_CN`).
@@ -2734,6 +2873,145 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
 
   @override
   String get videoHardwareDecodingModeUnavailable => '当前解码器请求不支持在此切换。';
+
+  @override
+  String get trim => '剪辑';
+
+  @override
+  String get trimExport => '导出';
+
+  @override
+  String get trimUndo => '撤销';
+
+  @override
+  String get trimRedo => '重做';
+
+  @override
+  String get trimSetStart => '设为起点';
+
+  @override
+  String get trimSetEnd => '设为终点';
+
+  @override
+  String get trimAddSegment => '新增片段';
+
+  @override
+  String get trimSplit => '分割';
+
+  @override
+  String get trimDeleteSegment => '删除片段';
+
+  @override
+  String get trimModeKeep => '保留标记部分';
+
+  @override
+  String get trimModeRemove => '移除标记部分';
+
+  @override
+  String get trimPreviousKeyframe => '上一个关键帧';
+
+  @override
+  String get trimNextKeyframe => '下一个关键帧';
+
+  @override
+  String get trimStepBack => '后退 0.1 秒';
+
+  @override
+  String get trimStepForward => '前进 0.1 秒';
+
+  @override
+  String get trimPlaySegment => '播放片段';
+
+  @override
+  String trimResultLength(String length) {
+    return '结果 $length';
+  }
+
+  @override
+  String get trimDoesNotFit => '这里无法这样剪。片段从关键帧开始，且至少 0.1 秒。';
+
+  @override
+  String get trimUnsupportedVideo => '此视频格式无法无损剪辑。';
+
+  @override
+  String get trimUnsupportedAudio => '此视频的音频格式无法无损剪辑。';
+
+  @override
+  String get trimUnreadable => '无法读取此视频。';
+
+  @override
+  String get trimDiscardTitle => '放弃剪辑？';
+
+  @override
+  String get trimDiscardBody => '剪辑内容还没有导出。';
+
+  @override
+  String get trimKeepEditing => '继续编辑';
+
+  @override
+  String get trimOutputMerge => '合并成一个视频';
+
+  @override
+  String trimOutputSeparate(int count) {
+    return '分开保存为 $count 个视频';
+  }
+
+  @override
+  String get trimSaveAsNew => '另存新视频';
+
+  @override
+  String get trimSaveAsNewBody => '原视频保持不变。';
+
+  @override
+  String get trimReplaceOriginal => '替换原视频';
+
+  @override
+  String trimReplaceVaultBody(int days) {
+    return '原视频移到回收站，保留 $days 天。';
+  }
+
+  @override
+  String get trimReplaceVisibleBody => '原视频会从手机删除，Privi 无法还原。';
+
+  @override
+  String trimEstimate(String length, String size) {
+    return '约 $length · $size';
+  }
+
+  @override
+  String get trimSubtitlesDropped => '字幕不会保留。';
+
+  @override
+  String get trimExporting => '正在导出…';
+
+  @override
+  String get trimSaving => '正在保存…';
+
+  @override
+  String trimSaved(int count) {
+    return '已保存 $count 个剪辑视频';
+  }
+
+  @override
+  String get trimReplacedVault => '已替换原视频，可在回收站还原。';
+
+  @override
+  String get trimReplacedVisible => '已替换原视频。';
+
+  @override
+  String get trimOriginalNotRemoved => '剪辑视频已保存，原视频没有删除。';
+
+  @override
+  String get trimNoSpace => '存储空间不足，原视频没有改动。';
+
+  @override
+  String get trimTooLarge => '结果会超过 4 GB，请导出较短的片段。';
+
+  @override
+  String get trimFailed => '剪辑失败，原视频没有改动。';
+
+  @override
+  String get trimPermissionBody => 'Privi 需要所有文件访问权限才能保存剪辑视频。请在设置中允许后重试。';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -4100,4 +4378,143 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get videoHardwareDecodingModeUnavailable => '目前解碼器要求不支援在此切換。';
+
+  @override
+  String get trim => '剪輯';
+
+  @override
+  String get trimExport => '匯出';
+
+  @override
+  String get trimUndo => '復原';
+
+  @override
+  String get trimRedo => '重做';
+
+  @override
+  String get trimSetStart => '設為起點';
+
+  @override
+  String get trimSetEnd => '設為終點';
+
+  @override
+  String get trimAddSegment => '新增片段';
+
+  @override
+  String get trimSplit => '分割';
+
+  @override
+  String get trimDeleteSegment => '刪除片段';
+
+  @override
+  String get trimModeKeep => '保留標記部分';
+
+  @override
+  String get trimModeRemove => '移除標記部分';
+
+  @override
+  String get trimPreviousKeyframe => '上一個關鍵幀';
+
+  @override
+  String get trimNextKeyframe => '下一個關鍵幀';
+
+  @override
+  String get trimStepBack => '後退 0.1 秒';
+
+  @override
+  String get trimStepForward => '前進 0.1 秒';
+
+  @override
+  String get trimPlaySegment => '播放片段';
+
+  @override
+  String trimResultLength(String length) {
+    return '結果 $length';
+  }
+
+  @override
+  String get trimDoesNotFit => '這裡無法這樣剪。片段從關鍵幀開始，且至少 0.1 秒。';
+
+  @override
+  String get trimUnsupportedVideo => '此影片格式無法無損剪輯。';
+
+  @override
+  String get trimUnsupportedAudio => '此影片的音訊格式無法無損剪輯。';
+
+  @override
+  String get trimUnreadable => '無法讀取此影片。';
+
+  @override
+  String get trimDiscardTitle => '放棄剪輯？';
+
+  @override
+  String get trimDiscardBody => '剪輯內容尚未匯出。';
+
+  @override
+  String get trimKeepEditing => '繼續編輯';
+
+  @override
+  String get trimOutputMerge => '合併成一個影片';
+
+  @override
+  String trimOutputSeparate(int count) {
+    return '分開儲存為 $count 個影片';
+  }
+
+  @override
+  String get trimSaveAsNew => '另存新影片';
+
+  @override
+  String get trimSaveAsNewBody => '原影片保持不變。';
+
+  @override
+  String get trimReplaceOriginal => '取代原影片';
+
+  @override
+  String trimReplaceVaultBody(int days) {
+    return '原影片移至回收站，保留 $days 天。';
+  }
+
+  @override
+  String get trimReplaceVisibleBody => '原影片會從手機刪除，Privi 無法還原。';
+
+  @override
+  String trimEstimate(String length, String size) {
+    return '約 $length · $size';
+  }
+
+  @override
+  String get trimSubtitlesDropped => '字幕不會保留。';
+
+  @override
+  String get trimExporting => '正在匯出…';
+
+  @override
+  String get trimSaving => '正在儲存…';
+
+  @override
+  String trimSaved(int count) {
+    return '已儲存 $count 個剪輯影片';
+  }
+
+  @override
+  String get trimReplacedVault => '已取代原影片，可在回收站還原。';
+
+  @override
+  String get trimReplacedVisible => '已取代原影片。';
+
+  @override
+  String get trimOriginalNotRemoved => '剪輯影片已儲存，原影片沒有刪除。';
+
+  @override
+  String get trimNoSpace => '儲存空間不足，原影片沒有改動。';
+
+  @override
+  String get trimTooLarge => '結果會超過 4 GB，請匯出較短的片段。';
+
+  @override
+  String get trimFailed => '剪輯失敗，原影片沒有改動。';
+
+  @override
+  String get trimPermissionBody => 'Privi 需要所有檔案存取權限才能儲存剪輯影片。請在設定中允許後再試。';
 }

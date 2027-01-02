@@ -200,9 +200,9 @@ void main() {
     );
     expect(
       capsule.actions.map((action) => action.label),
-      ['Hide', 'Share', 'Delete'],
+      ['Hide', 'Trim', 'Share', 'Delete'],
     );
-    expect(capsule.actions[2].destructive, isTrue);
+    expect(capsule.actions[3].destructive, isTrue);
 
     await tester.tap(find.text('Share'));
     await tester.pump();

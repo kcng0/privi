@@ -24,10 +24,12 @@ import '../../domain/enums.dart';
 import '../common/floating_action_capsule.dart';
 import '../common/grid_app_menu.dart';
 import '../common/media_grid_scaffold.dart';
+import '../common/vault_access_prompt.dart';
 import '../common/vault_sheet.dart';
 import '../common/video_duration_badge.dart';
 import '../import/import_progress_sheet.dart';
 import '../import/import_result_message.dart';
+import '../trim/open_trim_editor.dart';
 import 'folder_cover_cache.dart';
 import 'gallery_preview_screen.dart';
 
@@ -423,32 +425,12 @@ class _VisibleMediaGridState extends ConsumerState<VisibleMediaGrid> {
     final folderName = widget.title.trim().isEmpty ? 'Imported' : widget.title;
     // Android 11+: hide needs broader storage access on many folders. iOS
     // uses an app-private vault and therefore bypasses this Android-only gate.
-    final vaultAccess = ref.read(vaultAccessProvider);
-    final vaultReady = await vaultAccess.isReady();
-    if (!vaultReady && vaultAccess.requiresUserGrant) {
-      if (!mounted) return;
-      final go = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(context.l10n.permissionNeeded),
-          content: Text(context.l10n.permissionNeededBody),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(context.l10n.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(context.l10n.openSettings),
-            ),
-          ],
-        ),
-      );
-      if (go == true) {
-        await vaultAccess.openSettings();
-      }
-      return;
-    }
+    final ready = await ensureVaultAccess(
+      context,
+      ref,
+      reason: context.l10n.permissionNeededBody,
+    );
+    if (!ready) return;
 
     if (!mounted) return;
     final import = ref.read(importControllerProvider.notifier);
@@ -593,6 +575,29 @@ class _VisibleMediaGridState extends ConsumerState<VisibleMediaGrid> {
     } finally {
       _sharing = false;
     }
+  }
+
+  /// The only selected item, when it is a video this device can trim.
+  GalleryAsset? get _trimCandidate {
+    if (_selected.length != 1 || !ref.read(videoTrimmerProvider).supported) {
+      return null;
+    }
+    return _items
+        .where((item) => item.isVideo && item.id == _selected.single)
+        .firstOrNull;
+  }
+
+  Future<void> _trimSelected(GalleryAsset asset) async {
+    final source = await visibleTrimSource(ref, asset.id);
+    if (!mounted) return;
+    if (source == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.trimUnreadable)),
+      );
+      return;
+    }
+    final result = await openTrimEditor(context, ref, source: source);
+    if (result != null && mounted) _exitSelect();
   }
 
   Future<void> _deleteSelected() async {
@@ -844,6 +849,13 @@ class _VisibleMediaGridState extends ConsumerState<VisibleMediaGrid> {
                                     label: context.l10n.hide,
                                     onTap: _hideSelected,
                                   ),
+                                  if (_trimCandidate case final video?)
+                                    FloatingActionItem(
+                                      icon: Icons.content_cut,
+                                      label: context.l10n.trim,
+                                      onTap: () =>
+                                          unawaited(_trimSelected(video)),
+                                    ),
                                   FloatingActionItem(
                                     icon: Icons.share_outlined,
                                     label: context.l10n.share,

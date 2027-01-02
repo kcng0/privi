@@ -10,6 +10,7 @@ import '../../application/media/album_list_preferences.dart';
 import '../../application/media/media_view_preferences.dart';
 import '../../application/media/rating_controller.dart';
 import '../../application/media/selection_controller.dart';
+import '../../application/media/video_trim_controller.dart';
 import '../../application/player/external_player_coordinator.dart';
 import '../../application/providers.dart';
 import '../../application/settings/settings_controller.dart';
@@ -32,6 +33,7 @@ import '../common/rating_filter_bar.dart';
 import '../common/vault_sheet.dart';
 import '../import/import_progress_sheet.dart';
 import '../player/player_screen.dart';
+import '../trim/open_trim_editor.dart';
 import '../viewer/viewer_screen.dart';
 import 'thumbnail_tile.dart';
 
@@ -340,6 +342,12 @@ class _MediaGridScreenState extends ConsumerState<MediaGridScreen> {
             label: context.l10n.setAsCover,
             onTap: _setAsCover,
           ),
+        if (_trimCandidate case final video?)
+          FloatingActionItem(
+            icon: Icons.content_cut,
+            label: context.l10n.trim,
+            onTap: () => unawaited(_trimSelected(video)),
+          ),
         FloatingActionItem(
           icon: Icons.drive_file_move_outline,
           label: context.l10n.moveToAlbum,
@@ -377,6 +385,26 @@ class _MediaGridScreenState extends ConsumerState<MediaGridScreen> {
       await ref.read(outboundShareServiceProvider).share(files);
     } finally {
       _sharing = false;
+    }
+  }
+
+  /// The only selected item, when it is a video this device can trim.
+  MediaItem? get _trimCandidate {
+    final ids = ref.read(selectionControllerProvider);
+    if (ids.length != 1 || !ref.read(videoTrimmerProvider).supported) {
+      return null;
+    }
+    final items = ref.read(albumMediaProvider(widget.albumId)).asData?.value;
+    return items
+        ?.where((item) => item.isVideo && item.id == ids.single)
+        .firstOrNull;
+  }
+
+  Future<void> _trimSelected(MediaItem item) async {
+    final result =
+        await openTrimEditor(context, ref, source: VaultTrimSource(item));
+    if (result != null && mounted) {
+      ref.read(selectionControllerProvider.notifier).clear();
     }
   }
 

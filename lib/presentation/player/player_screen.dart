@@ -7,15 +7,18 @@ import 'package:video_player/video_player.dart';
 
 import '../../application/lock/lock_controller.dart';
 import '../../application/media/rating_controller.dart';
+import '../../application/media/video_trim_controller.dart';
 import '../../application/player/external_player_coordinator.dart';
 import '../../application/player/picture_in_picture_controller.dart';
 import '../../application/player/player_controller.dart';
+import '../../application/providers.dart';
 import '../../application/settings/settings_controller.dart';
 import '../../core/l10n.dart';
 import '../../data/services/playback/vault_video_player.dart';
 import '../../domain/enums.dart';
 import '../../domain/models/media_item.dart';
 import '../common/keep_vault_unlocked.dart';
+import '../trim/open_trim_editor.dart';
 import 'video_playback_speed.dart';
 import 'video_player_controls.dart';
 import 'video_player_surface.dart';
@@ -69,6 +72,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   bool _looping = false;
   bool? _lastImmersive;
   final Map<String, int> _ratingOverrides = {};
+
+  /// The editor owns the only decoder while it is open.
+  bool _trimming = false;
+
+  /// Where the current video continues after the trim editor closes.
+  Duration? _resumeAt;
 
   @override
   void initState() {
@@ -223,6 +232,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (!current()) return;
     await controller.setPlaybackSpeed(_playbackSpeed);
     if (!current()) return;
+    final resumeAt = _resumeAt;
+    _resumeAt = null;
+    if (resumeAt != null) await controller.seekTo(resumeAt);
+    if (!current()) return;
     if (playing) {
       await playVideoWhenAllowed(controller, itemId, isCurrent: current);
     }
@@ -257,6 +270,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }
 
   void _requestVideoSync(MediaItem? item, bool playing) {
+    if (_trimming) return;
     _requestedVideoItemId = item?.id;
     _requestedVideoPlaying = playing;
     final request = ++_videoRequest;
@@ -564,6 +578,36 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       await _disposeVideo();
       await _disposeNextVideo();
     });
+  }
+
+  Future<void> _trim() async {
+    final item = ref.read(playerControllerProvider).current;
+    if (item == null || _trimming) return;
+    final position = _video?.value.position ?? Duration.zero;
+    setState(() => _trimming = true);
+    await _cancelVideoOperationsAndDispose();
+    if (!mounted) return;
+    unawaited(VideoSystemUi.apply(false));
+    final result = await openTrimEditor(
+      context,
+      ref,
+      source: VaultTrimSource(
+        item.copyWith(rating: _ratingFor(item)),
+      ),
+      initialPosition: position,
+    );
+    if (!mounted) return;
+    setState(() => _trimming = false);
+    _lastImmersive = null;
+    if (result?.original == TrimOriginalOutcome.replaced) {
+      ref
+          .read(playerControllerProvider.notifier)
+          .replaceCurrent(result!.vaultClips);
+      return;
+    }
+    _resumeAt = position;
+    final ui = ref.read(playerControllerProvider);
+    _requestVideoSync(ui.current, ui.playing);
   }
 
   void _toggleChrome() {
@@ -954,6 +998,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             onOpenTracks: () => unawaited(openVideoAdvanced()),
             onPictureInPicture: videoPipSupported
                 ? () => unawaited(enterVideoPictureInPicture())
+                : null,
+            onTrim: ref.read(videoTrimmerProvider).supported
+                ? () => unawaited(_trim())
                 : null,
             onPreviewFrameRequested: (position) =>
                 videoPreviewFrame(video, position),
