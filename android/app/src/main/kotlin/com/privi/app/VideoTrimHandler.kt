@@ -721,7 +721,14 @@ class VideoTrimHandler(messenger: BinaryMessenger) : MethodChannel.MethodCallHan
         fun MediaExtractor.lastSample(track: Int, durationUs: Long): Long? {
             selectTrack(track)
             try {
-                seekTo(durationUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                // WebM sound seeks forward, past the last sample when aimed at
+                // the end, so come closer from there.
+                var back = 0L
+                do {
+                    val target = (durationUs - back).coerceAtLeast(0L)
+                    seekTo(target, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                    back = maxOf(back * 2, SOUND_LEAD_US)
+                } while (atEnd && target > 0L)
                 var lastUs: Long? = null
                 while (!atEnd) {
                     lastUs = maxOf(lastUs ?: sampleTime, sampleTime)
