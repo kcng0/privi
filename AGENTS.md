@@ -106,7 +106,8 @@
   hides some of them (Dolby sound in MKV), so compare its count with the
   player's. Kept ranges start on keyframes. Seek only through `syncAtOrBefore`
   and `syncAfter`: seeking to a keyframe's own reported time lands on the
-  keyframe before it. A screen disposes its player through its own serialized
+  keyframe before it. Sample times can be negative behind an edit list, so test
+  for the end with `atEnd`, never with a negative time. A screen disposes its player through its own serialized
   path before opening the editor, and creates it again on return.
 - Verification: fail and cancel each export step and confirm the original row
   and file are unchanged and no clip remains; decline the Android delete prompt
