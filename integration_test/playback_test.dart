@@ -1659,7 +1659,12 @@ void main() {
         }
 
         // The Android SurfaceView must pass the actual blank touch through.
-        await toggleControls(false);
+        // Start from hidden controls: a tap that meets the auto-hide timer would
+        // show them again.
+        await waitFor(
+          () => find.byTooltip('Player settings').evaluate().isEmpty,
+          'Controls must hide by themselves during playback',
+        );
         await toggleControls(true);
         await toggleControls(false);
         final heldAt = DateTime.now();
