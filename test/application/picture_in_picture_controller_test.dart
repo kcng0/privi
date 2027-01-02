@@ -8,7 +8,9 @@ import 'package:privi/application/lock/lock_controller.dart';
 import 'package:privi/application/player/picture_in_picture_controller.dart';
 import 'package:privi/data/services/picture_in_picture_service.dart';
 import 'package:privi/domain/enums.dart';
+import 'package:privi/domain/models/video_player_capabilities.dart';
 import 'package:video_player/video_player.dart';
+import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
 class _UnlockedLock extends LockController {
   @override
@@ -41,6 +43,21 @@ class _Video extends VideoPlayerController {
     value = value.copyWith(isPlaying: true);
     await playCompletion?.future;
   }
+}
+
+/// Like LibVLC, throws at once for a player that was already disposed.
+class _NativePlayers extends VideoPlayerPlatform
+    implements NativeVideoPresentationPlatform {
+  bool disposed = false;
+
+  @override
+  Future<void> setPresentationAllowed(int playerId, bool allowed) {
+    if (disposed) throw StateError('Unknown video player $playerId');
+    return Future<void>.value();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _Gateway implements PictureInPictureGateway {
@@ -273,10 +290,57 @@ void main() {
     await candidate.play();
     expect(candidate.value.isPlaying, isTrue);
     h.pip.onAppLifecycle(AppLifecycleState.resumed);
-    await h.pip.playIfAllowed(controller: candidate, mediaId: 'next');
-    h.pip.bind(owner: Object(), mediaId: 'next', controller: candidate);
+    final selected = _Video();
+    addTearDown(selected.dispose);
+    await h.pip.playIfAllowed(controller: selected, mediaId: 'next');
+    h.pip.bind(owner: Object(), mediaId: 'next', controller: selected);
+    expect(selected.value.isPlaying, isTrue);
     h.pip.onAppLifecycle(AppLifecycleState.hidden);
-    expect(candidate.value.isPlaying, isFalse);
+    expect(selected.value.isPlaying, isFalse);
+  });
+
+  testWidgets('a withdrawn play request can be repeated on the bound video',
+      (tester) async {
+    final h = await _setup(tester);
+    h.pip.withdrawController(h.video);
+    expect(h.video.value.isPlaying, isFalse);
+    expect(
+      await h.pip.playIfAllowed(
+        controller: h.video,
+        mediaId: 'private-video',
+      ),
+      isTrue,
+    );
+    h.container.read(lockControllerProvider.notifier).lock();
+    expect(h.video.value.isPlaying, isFalse);
+  });
+
+  testWidgets('a video disposed while still bound makes way for the next one',
+      (tester) async {
+    final previous = VideoPlayerPlatform.instance;
+    final players = _NativePlayers();
+    VideoPlayerPlatform.instance = players;
+    addTearDown(() => VideoPlayerPlatform.instance = previous);
+    final h = await _setup(tester);
+    await h.pip.playIfAllowed(controller: h.video, mediaId: 'private-video');
+
+    // Screens release and dispose the player before its widget is gone.
+    h.pip.releaseController(h.video);
+    players.disposed = true;
+    h.pip.unbind(h.owner);
+    expect(
+      h.container.read(pictureInPictureControllerProvider).controller,
+      isNull,
+    );
+
+    players.disposed = false;
+    final next = _Video();
+    addTearDown(next.dispose);
+    h.pip.bind(owner: Object(), mediaId: 'next', controller: next);
+    expect(
+      h.container.read(pictureInPictureControllerProvider).controller,
+      same(next),
+    );
   });
 
   testWidgets(

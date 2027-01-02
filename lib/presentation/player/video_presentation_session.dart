@@ -63,7 +63,7 @@ mixin VideoPresentationSession<T extends ConsumerStatefulWidget>
       mediaId: mediaId,
     );
     if (!mounted || !isCurrent()) {
-      releaseVideoPlayback(controller);
+      _playbackOwner.withdrawController(controller);
       await controller.pause();
       return false;
     }

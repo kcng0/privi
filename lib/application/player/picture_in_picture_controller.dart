@@ -63,6 +63,9 @@ class PictureInPictureController extends Notifier<PictureInPictureState> {
   final _pendingPlayback = <VideoPlayerController, (String, VoidCallback)>{};
   final _presentationPermissions =
       <VideoPlayerController, (bool, Future<void>)>{};
+
+  /// Videos that are being disposed. Their native player may already be gone.
+  final _released = Expando<bool>();
   Rect? Function()? _sourceRect;
   int _sessionId = 0;
   int _revocation = 0;
@@ -113,7 +116,11 @@ class PictureInPictureController extends Notifier<PictureInPictureState> {
     required VideoPlayerController controller,
     required String mediaId,
   }) {
-    if (!ref.mounted || !controller.value.isInitialized) return false;
+    if (!ref.mounted ||
+        !controller.value.isInitialized ||
+        _released[controller] == true) {
+      return false;
+    }
     if (state.grantActive) {
       return identical(state.controller, controller) &&
           state.currentMediaId == mediaId;
@@ -173,17 +180,29 @@ class PictureInPictureController extends Notifier<PictureInPictureState> {
       }
       return true;
     } catch (_) {
-      releaseController(controller);
+      withdrawController(controller);
       rethrow;
     }
   }
 
-  /// Call before disposing stale/failed candidates. The widget binding takes
-  /// over this registration once the successfully selected video is rendered.
-  void releaseController(VideoPlayerController controller) {
+  /// Takes back a play request that failed or is out of date. The video may
+  /// still be on screen, and a later request can play it again.
+  void withdrawController(VideoPlayerController controller) {
     _removeCandidate(controller);
     _denyPresentation(controller);
     _presentationPermissions.remove(controller);
+  }
+
+  /// Call before disposing a video. This is final: a bound video is disposed
+  /// before its widget unbinds it, and nothing may call its player after that.
+  void releaseController(VideoPlayerController controller) {
+    if (_released[controller] == true) return;
+    _removeCandidate(controller);
+    final hiding = _setPresentationAllowed(controller, false);
+    if (hiding != null) _run(hiding, 'hiding released video');
+    _released[controller] = true;
+    _presentationPermissions.remove(controller);
+    _pause(controller);
   }
 
   void _removeCandidate(VideoPlayerController controller) {
@@ -433,6 +452,7 @@ class PictureInPictureController extends Notifier<PictureInPictureState> {
   ) {
     final Object platform = VideoPlayerPlatform.instance;
     if (platform is! NativeVideoPresentationPlatform ||
+        _released[controller] == true ||
         !controller.value.isInitialized) {
       return null;
     }
