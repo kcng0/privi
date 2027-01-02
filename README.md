@@ -75,6 +75,8 @@ media stays on-device.
 - **Built-in player** aligned with VLC: previous/next, elapsed and total time, long-press 2×, double-tap and drag seek, timeline frame preview, and left brightness / right volume swipes
 - **Display** — Best fit, Fit screen (crop), Fill (stretch), Original size, and fixed ratios. Orientation follows the sensor; a session lock survives media changes
 - **Audio and subtitles** — track selection, an external subtitle file, audio/subtitle delay, and A–B repeat on the Android player
+- **Lossless trim** for Visible and Invisible videos, from a list or the player. Split, join, or remove parts without
+  re-encoding, then save a new video or replace the original. Cuts start on keyframes
 - **Picture in picture** for the current Android video. The vault stays locked and playback does not advance
 - **External playlists** — VLC and other external players advance only when playback completes. Back stays on the current item
 - **Pattern / PIN + biometric** lock, auto-lock, and optional `FLAG_SECURE` (block screenshots)
