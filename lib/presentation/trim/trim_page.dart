@@ -676,13 +676,13 @@ class _TrimPageState extends ConsumerState<TrimPage> {
     final hasSelection = editor.edit.selected != null;
     final removing = editor.edit.mode == TrimMode.remove;
     final error = Theme.of(context).colorScheme.error;
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+    return Padding(
       padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
+        horizontal: AppSpacing.xs,
         vertical: AppSpacing.xs,
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _Action(
             icon: Icons.first_page,
@@ -739,18 +739,27 @@ class _Action extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shade = onTap == null ? Colors.white24 : color ?? Colors.white;
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, color: shade, size: 24),
-            const SizedBox(height: 2),
-            Text(label, style: TextStyle(color: shade, fontSize: 12)),
-          ],
+    // Equal shares keep every action on screen, whatever the language.
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: shade, size: 24),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: shade, fontSize: 12, height: 1.2),
+              ),
+            ],
+          ),
         ),
       ),
     );
