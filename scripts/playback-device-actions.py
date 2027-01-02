@@ -1593,6 +1593,14 @@ class ReleaseSmoke:
         self.motion("release-trim-player")
 
 
+def flutter_errors(log):
+    """Errors the app did not handle. Release builds print the first framework
+    error with its stack and shorten later ones, so a screen can look right."""
+    return [line for line in log.splitlines()
+            if re.search(r"\bflutter\s*(?:\(\s*\d+\))?:", line)
+            and re.search(r"Unhandled Exception|Another exception was thrown|: #0\s", line)]
+
+
 def release_smoke(artifact_directory):
     smoke = ReleaseSmoke()
     review_plan = [(f"release-{cycle}-{transition}", phase)
@@ -1721,6 +1729,9 @@ def release_smoke(artifact_directory):
         smoke.tap("Visible")
         smoke.tap("PriviTrimSmoke")
         smoke.trim_in_gallery()
+        errors = flutter_errors(shell_text("logcat", "-d", "-v", "threadtime", "-s", "flutter"))
+        if errors:
+            raise AssertionError("The app reported errors:\n" + "\n".join(errors[:20]))
         required = ("label", "phase", "screenshot", "png_sha256", "tap_started_monotonic",
                     "tap_finished_monotonic", "guest_screencap_before_uptime_seconds",
                     "guest_screencap_after_uptime_seconds", "guest_capture_interval_uptime_centiseconds")
