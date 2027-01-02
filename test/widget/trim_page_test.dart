@@ -36,6 +36,12 @@ class _VideoPlatform extends VideoPlayerPlatform {
   int mostActive = 0;
   int _next = 0;
 
+  /// Playback reaches the end at once, like a seek next to it.
+  bool endsOnPlay = false;
+  int plays = 0;
+  double volume = 1;
+  final _events = <int, StreamController<VideoEvent>>{};
+
   @override
   Future<void> init() async {}
 
@@ -50,16 +56,22 @@ class _VideoPlatform extends VideoPlayerPlatform {
   }
 
   @override
-  Stream<VideoEvent> videoEventsFor(int playerId) => Stream.value(
-        VideoEvent(
-          eventType: VideoEventType.initialized,
-          duration: const Duration(seconds: 60),
-          size: const Size(1920, 1080),
-        ),
-      );
+  Stream<VideoEvent> videoEventsFor(int playerId) =>
+      (_events[playerId] = StreamController<VideoEvent>()
+            ..add(
+              VideoEvent(
+                eventType: VideoEventType.initialized,
+                duration: const Duration(seconds: 60),
+                size: const Size(1920, 1080),
+              ),
+            ))
+          .stream;
 
   @override
-  Future<void> dispose(int playerId) async => active.remove(playerId);
+  Future<void> dispose(int playerId) async {
+    active.remove(playerId);
+    unawaited(_events.remove(playerId)?.close());
+  }
 
   @override
   Future<void> setPreventsDisplaySleepDuringVideoPlayback(
@@ -71,13 +83,19 @@ class _VideoPlatform extends VideoPlayerPlatform {
   Future<void> setLooping(int playerId, bool looping) async {}
 
   @override
-  Future<void> setVolume(int playerId, double volume) async {}
+  Future<void> setVolume(int playerId, double volume) async =>
+      this.volume = volume;
 
   @override
   Future<void> setPlaybackSpeed(int playerId, double speed) async {}
 
   @override
-  Future<void> play(int playerId) async {}
+  Future<void> play(int playerId) async {
+    plays++;
+    if (endsOnPlay) {
+      _events[playerId]!.add(VideoEvent(eventType: VideoEventType.completed));
+    }
+  }
 
   @override
   Future<void> pause(int playerId) async => paused.add(playerId);
@@ -391,6 +409,46 @@ void main() {
     });
   }
 
+  for (final (reason, info) in [
+    ('length', const Duration(seconds: 65), 16 / 9),
+    ('shape', const Duration(seconds: 60), 32 / 9),
+  ].map(
+    (it) => (
+      it.$1,
+      TrimSourceInfo(
+        status: TrimSourceStatus.supported,
+        duration: it.$2,
+        aspectRatio: it.$3,
+        audioTracks: 1,
+      ),
+    ),
+  )) {
+    testWidgets('refuses a file whose copy would have another $reason',
+        (tester) async {
+      trimmer.info = info;
+      await open(tester);
+      expect(
+        find.text("This video format can't be trimmed without re-encoding."),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('trim-export')), findsNothing);
+      expect(platform.active, isEmpty);
+    });
+  }
+
+  testWidgets('opening at the end of a video settles on a still picture',
+      (tester) async {
+    platform.endsOnPlay = true;
+    await open(tester, position: const Duration(seconds: 60));
+    await settle(tester);
+    expect(platform.plays, 1);
+    expect(platform.volume, 1);
+    expect(platform.seeks.last, const Duration(milliseconds: 59800));
+    final seeks = platform.seeks.length;
+    await settle(tester);
+    expect(platform.seeks, hasLength(seeks));
+  });
+
   testWidgets('fits a small phone in both orientations', (tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -437,9 +495,11 @@ void main() {
       // The playlist keeps one preloaded player besides the current one.
       final before = platform.mostActive;
       await tester.ensureVisible(find.byTooltip('Trim'));
-      await tester.tap(find.byTooltip('Trim'));
+      final trim = tester.getCenter(find.byTooltip('Trim'));
+      await tester.tapAt(trim);
+      await tester.tapAt(trim);
       await settle(tester);
-      expect(find.byType(TrimPage), findsOneWidget);
+      expect(find.byType(TrimPage, skipOffstage: false), findsOneWidget);
       expect(platform.active, hasLength(1));
       expect(platform.mostActive, before);
 

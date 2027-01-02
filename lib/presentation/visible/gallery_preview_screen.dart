@@ -69,6 +69,9 @@ class _GalleryPreviewScreenState extends ConsumerState<GalleryPreviewScreen>
   VideoFitMode _fitMode = VideoFitMode.fit;
   bool? _lastImmersive;
 
+  /// The editor owns the only decoder while it is open.
+  bool _trimming = false;
+
   /// Where the current video continues after the trim editor closes.
   Duration? _resumeAt;
 
@@ -88,6 +91,7 @@ class _GalleryPreviewScreenState extends ConsumerState<GalleryPreviewScreen>
   bool get _hasNext => _index < widget.items.length - 1;
 
   Future<void> _loadCurrent() {
+    if (_trimming) return Future.value();
     final request = ++_loadRequest;
     return _videoOps.enqueue(() => _loadCurrentBody(request));
   }
@@ -387,9 +391,10 @@ class _GalleryPreviewScreenState extends ConsumerState<GalleryPreviewScreen>
   }
 
   Future<void> _trim() async {
+    if (_trimming) return;
     final position = _video?.value.position ?? Duration.zero;
     final item = _current;
-    // Release this decoder before the editor opens its own.
+    _trimming = true;
     _loadRequest++;
     setState(() => _loading = true);
     await _videoOps.enqueue(_stopVideo);
@@ -406,6 +411,7 @@ class _GalleryPreviewScreenState extends ConsumerState<GalleryPreviewScreen>
             initialPosition: position,
           );
     if (!mounted) return;
+    _trimming = false;
     _lastImmersive = null;
     if (result?.original == TrimOriginalOutcome.replaced) {
       // This asset is gone. The refreshed folder lists the new videos.
@@ -417,7 +423,7 @@ class _GalleryPreviewScreenState extends ConsumerState<GalleryPreviewScreen>
         SnackBar(content: Text(context.l10n.trimUnreadable)),
       );
     }
-    _resumeAt = position;
+    if (_current.id == item.id) _resumeAt = position;
     await _loadCurrent();
   }
 

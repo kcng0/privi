@@ -602,11 +602,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (result?.original == TrimOriginalOutcome.replaced) {
       ref
           .read(playerControllerProvider.notifier)
-          .replaceCurrent(result!.vaultClips);
-      return;
+          .replaceItem(item.id, result!.vaultClips);
     }
-    _resumeAt = position;
     final ui = ref.read(playerControllerProvider);
+    if (ui.current?.id == item.id) _resumeAt = position;
     _requestVideoSync(ui.current, ui.playing);
   }
 

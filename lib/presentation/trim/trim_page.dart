@@ -104,6 +104,10 @@ class _TrimPageState extends ConsumerState<TrimPage> {
       );
       await video.initialize();
       if (!mounted) return;
+      if (!_sameVideo(info, video.value)) {
+        setState(() => _problem = TrimSourceStatus.unsupportedVideo);
+        return;
+      }
       final editor = TrimEditorController(
         trimmer: _trimmer,
         path: path,
@@ -128,6 +132,16 @@ class _TrimPageState extends ConsumerState<TrimPage> {
         await video.dispose();
       }
     }
+  }
+
+  /// Cuts are placed on the player's timeline and judged by its picture. When
+  /// the platform reads another length or shape from the same file, a copy
+  /// would not match what the user saw.
+  static bool _sameVideo(TrimSourceInfo info, VideoPlayerValue video) {
+    final aspect = info.aspectRatio;
+    return (info.duration - video.duration).abs() <=
+            const Duration(seconds: 1) &&
+        (aspect == null || (video.aspectRatio / aspect - 1).abs() <= 0.02);
   }
 
   /// The platform extractor can miss a track that the player can play. Never
@@ -226,11 +240,12 @@ class _TrimPageState extends ConsumerState<TrimPage> {
         final video = _video;
         if (video == null) return;
         if (showPicture || video.value.isCompleted) {
-          await _showPictureAt(video, target);
           showPicture = false;
-        } else {
-          await video.seekTo(_playerTime(target));
+          await _startPicture(video, target);
+          if (!identical(video, _video)) return;
         }
+        // A newer target makes this one pointless.
+        if (_pendingSeek == null) await video.seekTo(_playerTime(target));
         await Future<void>.delayed(const Duration(milliseconds: 60));
       }
     } catch (error) {
@@ -240,25 +255,29 @@ class _TrimPageState extends ConsumerState<TrimPage> {
     }
   }
 
-  /// A paused seek only updates a picture that exists. Play silently until
-  /// the first frame, then stop on the target.
-  Future<void> _showPictureAt(
+  /// A paused seek only updates a picture that exists. Play silently near the
+  /// target until the first frame, far enough from the end not to reach it.
+  Future<void> _startPicture(
     VaultVideoPlayerController video,
     Duration target,
   ) async {
-    final time = _playerTime(target);
+    final latest = _info!.duration - const Duration(seconds: 2);
+    final from = target < latest ? target : latest;
+    final time = _playerTime(from.isNegative ? Duration.zero : from);
     await video.setVolume(0);
-    await video.seekTo(time);
-    final played =
-        await _playback.playIfAllowed(controller: video, mediaId: _mediaId);
-    for (var wait = 0; played && wait < 30; wait++) {
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      if (!identical(video, _video)) return;
-      if (video.value.position > time) break;
+    try {
+      await video.seekTo(time);
+      final played =
+          await _playback.playIfAllowed(controller: video, mediaId: _mediaId);
+      for (var wait = 0; played && wait < 30; wait++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        if (!identical(video, _video)) return;
+        if (video.value.position > time) break;
+      }
+      await video.pause();
+    } finally {
+      if (identical(video, _video)) await video.setVolume(1);
     }
-    await video.pause();
-    await video.setVolume(1);
-    _pendingSeek ??= target;
   }
 
   Future<Duration> _position() async {

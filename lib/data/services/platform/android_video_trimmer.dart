@@ -44,6 +44,7 @@ final class AndroidVideoTrimmer implements VideoTrimmer {
       duration: _micros(raw['durationUs'])!,
       sizeBytes: sizeBytes,
       audioTracks: raw['audioTracks']! as int,
+      aspectRatio: (raw['aspectRatio'] as num?)?.toDouble(),
       extension: raw['extension']! as String,
       mimeType: raw['mimeType']! as String,
     );

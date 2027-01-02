@@ -62,6 +62,9 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   bool _looping = false;
   bool? _lastImmersive;
 
+  /// The editor owns the only decoder while it is open.
+  bool _trimming = false;
+
   /// Where the current video continues after the trim editor closes.
   Duration? _resumeAt;
 
@@ -117,6 +120,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       chooseVideoOrientation();
 
   Future<void> _syncVideo() {
+    if (_trimming) return Future.value();
     final item = _current;
     final request = ++_videoRequest;
     return _videoOps.enqueue(() => _syncVideoBody(request, item));
@@ -405,9 +409,10 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   }
 
   Future<void> _trim() async {
+    if (_trimming) return;
     final item = _current;
     final position = _video?.value.position ?? Duration.zero;
-    // Release this decoder before the editor opens its own.
+    _trimming = true;
     await _disposeVideo();
     if (!mounted) return;
     unawaited(VideoSystemUi.apply(false));
@@ -418,14 +423,15 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       initialPosition: position,
     );
     if (!mounted) return;
+    _trimming = false;
     _lastImmersive = null;
-    if (result?.original == TrimOriginalOutcome.replaced) {
+    final index = widget.items.indexWhere((other) => other.id == item.id);
+    if (result?.original == TrimOriginalOutcome.replaced && index >= 0) {
       setState(
-        () => widget.items.replaceRange(_index, _index + 1, result!.vaultClips),
+        () => widget.items.replaceRange(index, index + 1, result!.vaultClips),
       );
-    } else {
-      _resumeAt = position;
     }
+    if (_current.id == item.id) _resumeAt = position;
     await _syncVideo();
   }
 

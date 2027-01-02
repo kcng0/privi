@@ -17,6 +17,7 @@ class TrimSourceInfo {
     this.duration = Duration.zero,
     this.sizeBytes = 0,
     this.audioTracks = 0,
+    this.aspectRatio,
     this.extension = '.mp4',
     this.mimeType = 'video/mp4',
   });
@@ -25,6 +26,9 @@ class TrimSourceInfo {
   final Duration duration;
   final int sizeBytes;
   final int audioTracks;
+
+  /// The shape a copied picture is shown in, or null when unknown.
+  final double? aspectRatio;
 
   /// Container written for this source, which can differ from the source's.
   final String extension;

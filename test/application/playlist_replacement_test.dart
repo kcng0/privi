@@ -33,7 +33,8 @@ void main() {
         ..next();
       final before = Playlist(items: playlist.items);
       final after = <String>[];
-      final probe = playlist.replacingCurrent([playlist.current!]);
+      final probe =
+          playlist.replacing(playlist.current!.id, [playlist.current!]);
       while (probe.hasNext) {
         probe.next();
         after.add(probe.current!.id);
@@ -41,7 +42,7 @@ void main() {
       final removed = playlist.current!.id;
 
       final replaced =
-          playlist.replacingCurrent([_video('clip-1'), _video('clip-2')]);
+          playlist.replacing(removed, [_video('clip-1'), _video('clip-2')]);
 
       expect(replaced.shuffle, shuffle);
       expect(replaced.length, before.length + 1);
@@ -49,4 +50,19 @@ void main() {
       expect(_remaining(replaced), ['clip-1', 'clip-2', ...after]);
     });
   }
+
+  test('the current video stays current when another one is replaced', () {
+    final playlist = Playlist(
+      items: [for (final id in 'abcd'.split('')) _video(id)],
+    )
+      ..next()
+      ..next();
+    final clips = [_video('clip-1'), _video('clip-2')];
+
+    expect(_remaining(playlist.replacing('a', clips)), ['c', 'd']);
+    expect(
+      _remaining(playlist.replacing('d', clips)),
+      ['c', 'clip-1', 'clip-2'],
+    );
+  });
 }

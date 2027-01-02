@@ -71,10 +71,11 @@ class Playlist {
     if (orderIndex >= 0) cursor = orderIndex;
   }
 
-  /// The same playlist with the current item swapped for [replacements], in
-  /// the same place of the play order. The first replacement becomes current.
-  Playlist replacingCurrent(List<MediaItem> replacements) {
-    final at = _order[cursor];
+  /// The same playlist with one item swapped for [replacements], in the same
+  /// place of the play order. If it was current, the first replacement is.
+  Playlist replacing(String id, List<MediaItem> replacements) {
+    final at = items.indexWhere((item) => item.id == id);
+    if (at < 0) return this;
     final shift = replacements.length - 1;
     final next = Playlist(
       items: [
@@ -82,7 +83,7 @@ class Playlist {
         ...replacements,
         ...items.skip(at + 1),
       ],
-      cursor: cursor,
+      cursor: _order.indexOf(at) < cursor ? cursor + shift : cursor,
     )..shuffle = shuffle;
     next._order
       ..clear()
