@@ -110,8 +110,11 @@ void registerTrimCases({
       ))!;
       metrics['trim_keyframes_ms'] =
           keyframes.map((time) => time.inMilliseconds).toList();
-      expect(keyframes, hasLength(5));
-      near(keyframes[1], _ms(10417), within: 40);
+      // Every 250 frames at 24 fps, as ffprobe reports for this fixture.
+      expect(keyframes, hasLength(6));
+      for (final (index, time) in keyframes.indexed) {
+        near(time, Duration(microseconds: index * 250000000 ~/ 24), within: 1);
+      }
       expect(
         await trimmer.keyframesIn(
           path,
