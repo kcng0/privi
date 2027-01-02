@@ -1,0 +1,337 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:privi/application/media/video_trim_controller.dart';
+import 'package:privi/application/platform/video_trimmer.dart';
+import 'package:privi/application/providers.dart';
+import 'package:privi/core/l10n.dart';
+import 'package:privi/core/theme/app_theme.dart';
+import 'package:privi/data/services/platform/android_video_trimmer.dart';
+import 'package:privi/data/services/video_frame_service.dart';
+import 'package:privi/domain/models/media_item.dart';
+import 'package:privi/domain/models/trim_edit.dart';
+import 'package:privi/presentation/trim/trim_page.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:video_player/video_player.dart';
+
+typedef TrimPlaybackCheck = Future<Duration> Function(
+  WidgetTester tester,
+  File file,
+  String label, {
+  required double aspect,
+  required int audioTracks,
+});
+
+Duration _ms(int milliseconds) => Duration(milliseconds: milliseconds);
+
+/// Runs the real extractor and muxer, then plays their files in LibVLC.
+void registerTrimCases({
+  required Map<String, File> files,
+  required Map<String, dynamic> metrics,
+  required TrimPlaybackCheck checkPlayback,
+  required Future<void> Function(WidgetTester tester, String label)
+      captureEditor,
+  required List<Override> editorOverrides,
+}) {
+  const portrait = 180 / 320;
+
+  group('lossless trim', () {
+    late Directory output;
+    late AndroidVideoTrimmer trimmer;
+
+    setUp(() async {
+      output = await Directory.systemTemp.createTemp('privi-trim-cases-');
+      trimmer = AndroidVideoTrimmer();
+    });
+
+    tearDown(() async {
+      await trimmer.closeSource();
+      await output.delete(recursive: true);
+    });
+
+    TrimOutputRequest request(String name, List<TrimRange> ranges) =>
+        TrimOutputRequest(
+          path: '${output.path}/$name.trimming',
+          ranges: ranges,
+        );
+
+    Future<List<TrimmedFile>> export(
+      String source,
+      List<TrimOutputRequest> outputs, {
+      void Function(double)? onProgress,
+    }) =>
+        trimmer.export(
+          path: files[source]!.path,
+          outputs: outputs,
+          cancellation: TrimCancellation(),
+          onProgress: onProgress,
+        );
+
+    void near(Duration actual, Duration expected, {int within = 250}) => expect(
+          (actual - expected).inMilliseconds.abs(),
+          lessThanOrEqualTo(within),
+          reason: '$actual should be close to $expected',
+        );
+
+    testWidgets('recognizes what can be copied and finds keyframes',
+        (tester) async {
+      final found = <String, String>{};
+      for (final MapEntry(key: name, value: file) in files.entries) {
+        if (name.endsWith('.ass')) continue;
+        found[name] = (await trimmer.inspect(file.path)).status.name;
+      }
+      metrics['trim_support'] = found;
+      for (final name in [
+        'portrait.mp4',
+        'portrait-long.mp4',
+        'landscape.mp4',
+        'rotated.mp4',
+        'rotated270.mp4',
+        'sar.mp4',
+        'portrait.webm',
+      ]) {
+        expect(found[name], 'supported', reason: name);
+      }
+      expect(found['tracks.mkv'], 'unsupportedAudio');
+      expect(found['hevc.mkv'], 'unsupportedAudio');
+      // AV1 in MP4 needs Android 14; this emulator runs Android 13.
+      expect(found['av1.mkv'], 'unsupportedVideo');
+      expect(found['corrupt.mp4'], 'unreadable');
+
+      final path = files['portrait-long.mp4']!.path;
+      final keyframes = (await trimmer.keyframesIn(
+        path,
+        TrimRange(Duration.zero, _ms(60000)),
+        limit: 50,
+      ))!;
+      metrics['trim_keyframes_ms'] =
+          keyframes.map((time) => time.inMilliseconds).toList();
+      expect(keyframes, hasLength(5));
+      near(keyframes[1], _ms(10417), within: 40);
+      expect(
+        await trimmer.keyframesIn(
+          path,
+          TrimRange(Duration.zero, _ms(60000)),
+          limit: 3,
+        ),
+        isNull,
+      );
+      final on = await trimmer.keyframesAround(path, keyframes[2]);
+      expect(on.at, keyframes[2]);
+      expect(on.previous, keyframes[1]);
+      expect(on.next, keyframes[3]);
+    });
+
+    testWidgets('one range starts on its keyframe and keeps picture and sound',
+        (tester) async {
+      const name = 'portrait-long.mp4';
+      final path = files[name]!.path;
+      final start = (await trimmer.keyframesAround(path, _ms(12000))).previous!;
+      final progress = <double>[];
+      final clip = (await export(
+        name,
+        [
+          request('single', [TrimRange(start, _ms(25000))]),
+        ],
+        onProgress: progress.add,
+      ))
+          .single;
+      near(clip.duration, _ms(25000) - start);
+      expect(progress.last, 1);
+      expect(File(clip.path).lengthSync(), clip.sizeBytes);
+
+      // The same sample decodes to the same picture in both files.
+      final frames = VideoFrameService();
+      expect(
+        await frames.frameAtTime(path: clip.path, position: Duration.zero),
+        await frames.frameAtTime(path: path, position: start),
+      );
+      near(
+        await checkPlayback(
+          tester,
+          File(clip.path),
+          'single',
+          aspect: portrait,
+          audioTracks: 1,
+        ),
+        clip.duration,
+      );
+    });
+
+    testWidgets('joined ranges stay in step, and parts can be separate files',
+        (tester) async {
+      const name = 'portrait-long.mp4';
+      final path = files[name]!.path;
+      final keyframes = (await trimmer.keyframesIn(
+        path,
+        TrimRange(Duration.zero, _ms(60000)),
+        limit: 50,
+      ))!;
+      final first = TrimRange(keyframes[1], _ms(14000));
+      final second = TrimRange(keyframes[3], _ms(60000));
+      final merged = (await export(name, [
+        request('merged', [first, second]),
+      ]))
+          .single;
+      near(merged.duration, first.length + second.length, within: 400);
+
+      // The join must show the second range's first frame.
+      final joins = (await trimmer.keyframesIn(
+        merged.path,
+        TrimRange(Duration.zero, merged.duration),
+        limit: 50,
+      ))!;
+      near(joins[1], first.length);
+      final frames = VideoFrameService();
+      expect(
+        await frames.frameAtTime(path: merged.path, position: joins[1]),
+        await frames.frameAtTime(path: path, position: keyframes[3]),
+      );
+      await checkPlayback(
+        tester,
+        File(merged.path),
+        'merged',
+        aspect: portrait,
+        audioTracks: 1,
+      );
+
+      final separate = await export(name, [
+        request('part-1', [first]),
+        request('part-2', [second]),
+      ]);
+      near(separate[0].duration, first.length);
+      near(separate[1].duration, second.length);
+    });
+
+    testWidgets('keeps rotation, every audio track, and WebM', (tester) async {
+      for (final name in [
+        'rotated.mp4',
+        'rotated270.mp4',
+        'portrait.mp4',
+        'portrait.webm',
+      ]) {
+        final source = await trimmer.inspect(files[name]!.path);
+        expect(source.extension, name.endsWith('webm') ? '.webm' : '.mp4');
+        final clip = (await export(name, [
+          request(name, [TrimRange(Duration.zero, _ms(1500))]),
+        ]))
+            .single;
+        final result = await trimmer.inspect(clip.path);
+        expect(result.audioTracks, source.audioTracks, reason: name);
+        expect(result.extension, source.extension);
+        near(clip.duration, _ms(1500));
+        await checkPlayback(
+          tester,
+          File(clip.path),
+          name,
+          aspect: portrait,
+          audioTracks: source.audioTracks,
+        );
+      }
+      expect(
+        (await trimmer.inspect(files['portrait.mp4']!.path)).audioTracks,
+        2,
+      );
+    });
+
+    testWidgets('cancelling or failing leaves no file', (tester) async {
+      final cancellation = TrimCancellation()..cancel();
+      await expectLater(
+        trimmer.export(
+          path: files['portrait-long.mp4']!.path,
+          outputs: [
+            request('cancelled', [TrimRange(Duration.zero, _ms(60000))]),
+          ],
+          cancellation: cancellation,
+        ),
+        throwsA(
+          isA<TrimException>().having(
+            (error) => error.failure,
+            'failure',
+            TrimFailure.cancelled,
+          ),
+        ),
+      );
+      await expectLater(
+        export('corrupt.mp4', [
+          request('corrupt', [TrimRange(Duration.zero, _ms(1000))]),
+        ]),
+        throwsA(isA<TrimException>()),
+      );
+      expect(output.listSync(), isEmpty);
+    });
+
+    testWidgets('the editor shows a paused picture and follows keyframes',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({'locale_code': 'en'});
+      final preferences = await SharedPreferences.getInstance();
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(preferences),
+          ...editorOverrides,
+        ],
+      );
+      final file = files['portrait-long.mp4']!;
+
+      Future<void> wait(int milliseconds) async {
+        final watch = Stopwatch()..start();
+        while (watch.elapsedMilliseconds < milliseconds) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      try {
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: AppTheme.dark,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: TrimPage(
+                source: VaultTrimSource(
+                  MediaItem(
+                    id: 'synthetic-trim-video',
+                    privatePath: file.path,
+                    originalName: 'portrait-long.mp4',
+                    mimeType: 'video/mp4',
+                    isVideo: true,
+                    rating: 0,
+                    dateAdded: DateTime(2026),
+                    sizeBytes: file.lengthSync(),
+                  ),
+                ),
+                initialPosition: _ms(12000),
+              ),
+            ),
+          ),
+        );
+        for (var tries = 0;
+            tries < 100 && find.byType(VideoPlayer).evaluate().isEmpty;
+            tries++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        await wait(3000);
+        expect(find.textContaining('00:12.0'), findsOneWidget);
+        await captureEditor(tester, 'trim-editor-opened');
+
+        await tester.tap(find.text('Set start'));
+        await wait(1200);
+        expect(find.textContaining('00:10.41 – '), findsOneWidget);
+        await tester.tap(find.byTooltip('Next keyframe'));
+        await wait(1200);
+        await tester.tap(find.text('Split'));
+        await wait(1200);
+        expect(find.textContaining('00:20.83 – '), findsOneWidget);
+        await captureEditor(tester, 'trim-editor-split');
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 500));
+        container.dispose();
+      }
+    });
+  });
+}

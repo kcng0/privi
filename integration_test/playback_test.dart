@@ -28,6 +28,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
+import 'trim_cases.dart';
+
 void main() {
   final binding = ApplicationFrameIntegrationTestBinding();
   // Android screenshots inspect saturated fixture pixels. A red DEBUG banner
@@ -467,6 +469,52 @@ void main() {
       }
     },
     timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  registerTrimCases(
+    files: files,
+    metrics: metrics,
+    editorOverrides: [
+      lockControllerProvider.overrideWith(_IntegrationLock.new),
+    ],
+    captureEditor: (tester, label) =>
+        screenshot(tester, label, aspect: 180 / 320),
+    checkPlayback: (
+      tester,
+      file,
+      label, {
+      required aspect,
+      required audioTracks,
+    }) async {
+      files['trim:$label'] = file;
+      final controller = await open(tester, 'trim:$label');
+      final advanced = AdvancedVideoController(controller);
+      try {
+        await display(tester, controller);
+        await controller.play();
+        await tester.pump(const Duration(milliseconds: 800));
+        await advanced.refresh();
+        expect(controller.value.hasError, isFalse);
+        expect(
+          advanced.value.audioTracks.where((track) => track.id != '-1'),
+          hasLength(audioTracks),
+        );
+        final first = await screenshot(tester, 'trim-$label', aspect: aspect);
+        await tester.pump(const Duration(milliseconds: 300));
+        await screenshot(
+          tester,
+          'trim-$label-moving',
+          aspect: aspect,
+          compareTo: first['id'] as String,
+        );
+        return controller.value.duration;
+      } finally {
+        advanced.dispose();
+        files.remove('trim:$label');
+        await tester.pumpWidget(const SizedBox.shrink());
+        await controller.dispose();
+      }
+    },
   );
 
   testWidgets(
