@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../application/lock/lock_controller.dart';
 import '../../application/media/trim_editor_controller.dart';
 import '../../application/media/video_trim_controller.dart';
 import '../../application/platform/video_trimmer.dart';
@@ -18,6 +19,7 @@ import '../../core/l10n.dart';
 import '../../core/theme/vault_colors.dart';
 import '../../data/services/playback/vault_video_player.dart';
 import '../../data/services/video_frame_service.dart';
+import '../../domain/enums.dart';
 import '../../domain/models/trim_edit.dart';
 import '../common/keep_vault_unlocked.dart';
 import '../player/video_playback_lifecycle.dart';
@@ -57,8 +59,13 @@ class _TrimPageState extends ConsumerState<TrimPage> {
   AdvancedVideoController? _advanced;
   TrimSourceStatus? _problem;
 
+  late final AppLifecycleListener _lifecycle;
   Duration? _pendingSeek;
   bool _seeking = false;
+
+  /// Whether the player has drawn a frame. Locking the vault or leaving the app
+  /// can stop the first play.
+  bool _hasPicture = false;
   Duration? _stopAt;
   bool _leaving = false;
 
@@ -69,11 +76,13 @@ class _TrimPageState extends ConsumerState<TrimPage> {
     super.initState();
     _playback = ref.read(pictureInPictureControllerProvider.notifier);
     _trimmer = ref.read(videoTrimmerProvider);
+    _lifecycle = AppLifecycleListener(onResume: _ensurePicture);
     unawaited(_load());
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _advanced?.dispose();
     _editor?.dispose();
     final video = _video;
@@ -123,7 +132,7 @@ class _TrimPageState extends ConsumerState<TrimPage> {
         _video = video;
       });
       _checkAudioTracks();
-      _seek(_clamp(widget.initialPosition), showPicture: true);
+      _seek(_clamp(widget.initialPosition));
     } catch (error, stackTrace) {
       debugPrint('open trim editor: $error\n$stackTrace');
       if (mounted) setState(() => _problem = TrimSourceStatus.unreadable);
@@ -174,6 +183,7 @@ class _TrimPageState extends ConsumerState<TrimPage> {
   void _onVideoTick() {
     final video = _video;
     if (video == null || !video.value.isPlaying || _seeking) return;
+    _hasPicture = true;
     final position = video.value.position;
     final stop = _stopAt ?? _info!.duration;
     if (position >= stop - (_stopAt == null ? _endMargin : Duration.zero)) {
@@ -223,15 +233,19 @@ class _TrimPageState extends ConsumerState<TrimPage> {
   static Duration _playerTime(Duration position) =>
       Duration(milliseconds: (position.inMicroseconds / 1000).ceil());
 
-  void _seek(Duration position, {bool showPicture = false}) {
+  void _ensurePicture() {
+    if (_video != null && !_hasPicture) _seek(_playhead.value);
+  }
+
+  void _seek(Duration position) {
     _stopAt = null;
     _playhead.value = position;
     _pendingSeek = position;
-    if (!_seeking) unawaited(_drainSeeks(showPicture));
+    if (!_seeking) unawaited(_drainSeeks());
   }
 
   /// Only the newest target matters while a finger is moving.
-  Future<void> _drainSeeks(bool showPicture) async {
+  Future<void> _drainSeeks() async {
     _seeking = true;
     try {
       while (_pendingSeek != null) {
@@ -239,9 +253,8 @@ class _TrimPageState extends ConsumerState<TrimPage> {
         _pendingSeek = null;
         final video = _video;
         if (video == null) return;
-        if (showPicture || video.value.isCompleted) {
-          showPicture = false;
-          await _startPicture(video, target);
+        if (!_hasPicture || video.value.isCompleted) {
+          _hasPicture = await _startPicture(video, target);
           if (!identical(video, _video)) return;
         }
         // A newer target makes this one pointless.
@@ -257,7 +270,8 @@ class _TrimPageState extends ConsumerState<TrimPage> {
 
   /// A paused seek only updates a picture that exists. Play silently near the
   /// target until the first frame, far enough from the end not to reach it.
-  Future<void> _startPicture(
+  /// False when something else stopped the player before that.
+  Future<bool> _startPicture(
     VaultVideoPlayerController video,
     Duration target,
   ) async {
@@ -271,10 +285,13 @@ class _TrimPageState extends ConsumerState<TrimPage> {
           await _playback.playIfAllowed(controller: video, mediaId: _mediaId);
       for (var wait = 0; played && wait < 30; wait++) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
-        if (!identical(video, _video)) return;
-        if (video.value.position > time) break;
+        if (!identical(video, _video)) return false;
+        if (video.value.position > time || !video.value.isPlaying) break;
       }
+      final shown =
+          played && (video.value.position > time || video.value.isPlaying);
       await video.pause();
+      return shown;
     } finally {
       if (identical(video, _video)) await video.setVolume(1);
     }
@@ -459,6 +476,9 @@ class _TrimPageState extends ConsumerState<TrimPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(lockControllerProvider, (_, lock) {
+      if (lock.status == LockStatus.unlocked) _ensurePicture();
+    });
     final editor = _editor;
     final ready = _problem == null && editor != null;
     return KeepVaultUnlocked(

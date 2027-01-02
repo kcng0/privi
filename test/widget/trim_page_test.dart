@@ -392,6 +392,35 @@ void main() {
     expect(find.text('1  00:10.00 – 01:00.00'), findsOneWidget);
   });
 
+  for (final (reason, interrupt, resume) in [
+    (
+      'the vault locks',
+      (_Lock lock) => lock.set(LockStatus.locked),
+      (_Lock lock) => lock.set(LockStatus.unlocked),
+    ),
+    (
+      'the app is left',
+      (_) => TestWidgetsFlutterBinding.instance
+          .handleAppLifecycleStateChanged(AppLifecycleState.inactive),
+      (_) => TestWidgetsFlutterBinding.instance
+          .handleAppLifecycleStateChanged(AppLifecycleState.resumed),
+    ),
+  ]) {
+    testWidgets('shows the first picture later when $reason while opening',
+        (tester) async {
+      final lock = container.read(lockControllerProvider.notifier) as _Lock;
+      interrupt(lock);
+      await open(tester, position: const Duration(seconds: 12));
+      expect(platform.plays, 0);
+      resume(lock);
+      await settle(tester);
+      expect(platform.plays, 1);
+      expect(platform.volume, 1);
+      expect(platform.seeks.last, const Duration(seconds: 12));
+      expect(find.byTooltip('Play'), findsOneWidget);
+    });
+  }
+
   for (final (status, message) in [
     (
       TrimSourceStatus.unsupportedAudio,
