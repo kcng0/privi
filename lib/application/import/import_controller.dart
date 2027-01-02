@@ -284,10 +284,17 @@ class ImportController extends Notifier<ImportUiState> {
     await Future<void>.delayed(const Duration(milliseconds: 400));
     ref.invalidate(galleryFoldersProvider);
     ref.invalidate(albumsProvider);
+    // A route above the home tab pauses its listeners. Without one of our own,
+    // an invalidation during the listing (app resume) is never rebuilt, and the
+    // future would not complete.
+    final folders =
+        ref.container.listen(galleryFoldersProvider.future, (_, __) {});
     try {
-      await ref.read(galleryFoldersProvider.future);
+      await folders.read();
     } catch (error, stackTrace) {
       debugPrint('visible folder refresh: $error\n$stackTrace');
+    } finally {
+      folders.close();
     }
   }
 
